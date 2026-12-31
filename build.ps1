@@ -81,10 +81,25 @@ if ($Test -or $RehearseProfile) {
     }
 }
 if ($Package) {
+    Add-Type -AssemblyName System.IO.Compression
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $archive = Join-Path $out 'ModLink-portable.zip'
     $binary = Join-Path $out 'ModLink.exe'
-    Compress-Archive -LiteralPath $binary -DestinationPath $archive -Force
+    # Fixed ZIP metadata lets a retry reproduce a previously uploaded draft asset.
+    $buffer = [IO.MemoryStream]::new()
+    try {
+        $writer = [IO.Compression.ZipArchive]::new($buffer, [IO.Compression.ZipArchiveMode]::Create, $true)
+        try {
+            $entry = $writer.CreateEntry('ModLink.exe', [IO.Compression.CompressionLevel]::Optimal)
+            $entry.LastWriteTime = [DateTimeOffset]::new(1980,1,1,0,0,0,[TimeSpan]::Zero)
+            $output = $entry.Open()
+            try {
+                $inputFile = [IO.File]::OpenRead($binary)
+                try { $inputFile.CopyTo($output) } finally { $inputFile.Dispose() }
+            } finally { $output.Dispose() }
+        } finally { $writer.Dispose() }
+        [IO.File]::WriteAllBytes($archive, $buffer.ToArray())
+    } finally { $buffer.Dispose() }
     $zip = [System.IO.Compression.ZipFile]::OpenRead($archive)
     try {
         if ($zip.Entries.Count -ne 1 -or $zip.Entries[0].FullName -cne 'ModLink.exe') { throw 'Unexpected archive contents.' }

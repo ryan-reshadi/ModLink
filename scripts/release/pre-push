@@ -1,0 +1,12 @@
+#!/bin/sh
+# ModLink release hook v1. Installed per checkout. No work for other remotes or branches.
+[ "$1" = origin ] && [ "$2" = https://github.com/ryan-reshadi/ModLink.git ] || exit 0
+zero=0000000000000000000000000000000000000000
+while read -r local_ref commit remote_ref previous; do
+    [ "$remote_ref" = refs/heads/main ] || continue
+    [ "$local_ref" = refs/heads/main ] || [ "$local_ref" = HEAD ] || continue
+    [ "$commit" != "$zero" ] && [ "$previous" != "$zero" ] || continue
+    git --no-replace-objects diff --no-ext-diff --quiet "$previous" "$commit" -- src/AssemblyInfo.cs && continue
+    powershell.exe -NoProfile -NonInteractive -File .git/modlink-release/Run.ps1 -Queue -Commit "$commit" -Previous "$previous" </dev/null || exit 1
+done
+exit 0
