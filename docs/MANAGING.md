@@ -60,6 +60,16 @@ Keep the original Windows account and its protected publisher key. Copying the e
 
 From the project root, run `.\build.ps1 -Test -Package`. Share only `out\ModLink-portable.zip` as the app. Keep the test runner, generated keys, local reports, account data and live profile folders private.
 
+### Keeping the app download link working
+
+1. For a new app version, update the Windows version in `src/AssemblyInfo.cs` and the preview label in `src/Main.xaml`. Build and test the exact commit you plan to tag.
+2. Create a draft in the **ModLink** repository with a new tag such as `v0.2.1`. Attach **ModLink-portable.zip** with that exact spelling. Include the SHA-256 from `Get-FileHash .\out\ModLink-portable.zip` in the notes.
+3. Publish as **Latest**. GitHub excludes prereleases from the [latest release link](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases). Check the [public ZIP](https://github.com/ryan-reshadi/ModLink/releases/latest/download/ModLink-portable.zip) while signed out and compare its hash to the local build. Friends can reuse that URL each time.
+
+Pack updates continue to use each pack's own repository and invite. Players only need to replace the application when upgrading ModLink itself.
+
+### Testing a profile locally
+
 An optional offline rehearsal can exercise an editable launcher profile without changing it. Supply the exact path and the optional relative shared file or folder names to include. Without shared paths, only suggested active mods are considered. Choose paths that exist in that profile.
 
 ```powershell

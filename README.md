@@ -2,13 +2,17 @@
 
 **Windows preview 0.2** · Publish a Minecraft Java pack from an existing profile, then install or update it in a friend’s preferred launcher.
 
+**[Download ModLink for Windows](https://github.com/ryan-reshadi/ModLink/releases/latest/download/ModLink-portable.zip)** · [Release notes and checksums](https://github.com/ryan-reshadi/ModLink/releases/latest)
+
 Players start with the [player guide](docs/PLAYER.md). The [pack management guide](docs/MANAGING.md) covers creator and player workflows in more detail. The [build plan](PLAN.md) covers release criteria. The [GitHub setup guide](docs/GITHUB.md) explains how one app registration can serve multiple publishers.
 
 ![Play / Update with the example invite](docs/images/player.png)
 
 ## Start here
 
-Extract the portable ZIP and run `ModLink.exe` on Windows with .NET Framework 4.8. The executable is unsigned. Use a build from someone you trust. It runs with normal user permissions and needs write access to the selected game folder and your local app data. A desktop shortcut is optional.
+Download `ModLink-portable.zip`, choose **Extract All** and run `ModLink.exe` from a folder you want to keep. You can create a desktop shortcut in **Settings**. For an app update, close ModLink and replace the executable in the same folder. Players can use public invites without signing in to GitHub.
+
+ModLink requires Windows with .NET Framework 4.8. The executable is unsigned. Use a build from someone you trust. It runs with normal user permissions and needs write access to the selected game folder and your local app data.
 
 For a first trial, use disposable profiles. Automated checks cover generated CurseForge, Prism Launcher and Modrinth fixtures. A live test verified GitHub sign-in, publication of a signed mod list and anonymous download. Native launcher imports and handoffs still need validation.
 
