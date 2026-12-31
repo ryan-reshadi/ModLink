@@ -40,7 +40,10 @@ namespace ModLink
                     if (parts[1] == "client_scripts" || parts[1] == "server_scripts" || parts[1] == "startup_scripts") return ext == ".js";
                     if (parts[1] == "config") return ConfigExt.Contains(ext) && !LocalConfig.IsMatch(leaf) && !leaf.Contains("probe");
                     return (parts[1] == "assets" || parts[1] == "data") && MediaExt.Contains(ext);
-                case "tacz": if (parts[1]=="tacz_default_gun") return false; goto default;
+                case "tacz":
+                    if (parts[1]=="tacz_default_gun") return false;
+                    if (ext==".lua") return parts.Length>=6 && (parts[2]=="assets" || parts[2]=="data") && parts[4]=="scripts";
+                    goto default;
                 default: return (parts.Length == 2 && ext == ".zip") || (parts.Length > 2 && MediaExt.Contains(ext));
             }
         }

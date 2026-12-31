@@ -1,6 +1,17 @@
 [CmdletBinding()]
-param([switch]$Test, [switch]$Package, [switch]$CoreOnly, [string]$GitHubClientId='', [string]$GitHubAppSlug='')
+param([switch]$Test, [switch]$Package, [switch]$CoreOnly, [string]$GitHubClientId='', [string]$GitHubAppSlug='',
+      [string]$RehearseProfile='', [string[]]$SharedPaths=@())
 $ErrorActionPreference = 'Stop'
+if ($SharedPaths.Count -and !$RehearseProfile) { throw 'SharedPaths requires RehearseProfile.' }
+if ($RehearseProfile) {
+    if ($CoreOnly) { throw 'A profile rehearsal requires the full application.' }
+    $RehearseProfile = (Resolve-Path -LiteralPath $RehearseProfile).ProviderPath
+    $profileRoot = $RehearseProfile.TrimEnd('\') + '\'
+    $outputRoot = (Join-Path $PSScriptRoot 'out') + '\'
+    if ($outputRoot.StartsWith($profileRoot,[StringComparison]::OrdinalIgnoreCase) -or $profileRoot.StartsWith($outputRoot,[StringComparison]::OrdinalIgnoreCase)) {
+        throw 'The source profile must be separate from the build output.'
+    }
+}
 Push-Location -LiteralPath $PSScriptRoot
 $before = @{}
 foreach ($name in 'DOTNET_CLI_HOME','DOTNET_NOLOGO','DOTNET_CLI_TELEMETRY_OPTOUT','TMP','TEMP') {
@@ -43,11 +54,17 @@ if ($GitHubClientId -or $GitHubAppSlug) {
 Invoke-ModLinkCompiler $src (@('/target:winexe','/main:ModLink.Program','/out:out/ModLink.exe') + $visuals)
 $bytes = (Get-Item -LiteralPath out/ModLink.exe).Length
 Write-Host "Built out\ModLink.exe ($bytes bytes)"
-if ($Test) {
+if ($Test -or $RehearseProfile) {
     $testSources = @(Get-ChildItem -Path tests -Filter '*.cs' -File | ForEach-Object FullName)
     Invoke-ModLinkCompiler ($src+$testSources) (@('/target:exe','/main:ModLink.TestProgram','/out:out/Tests.exe') + $visuals)
-    & "$out\Tests.exe"
-    if ($LASTEXITCODE -ne 0) { throw 'ModLink tests failed.' }
+    if ($Test) {
+        & "$out\Tests.exe"
+        if ($LASTEXITCODE -ne 0) { throw 'ModLink tests failed.' }
+    }
+    if ($RehearseProfile) {
+        & "$out\Tests.exe" --rehearse $RehearseProfile @SharedPaths
+        if ($LASTEXITCODE -ne 0) { throw 'Offline profile rehearsal failed.' }
+    }
 }
 if ($Package) {
     Add-Type -AssemblyName System.IO.Compression.FileSystem

@@ -1,20 +1,26 @@
 using System;
 using System.IO;
-using System.Threading.Tasks;
+using System.Linq;
 
 namespace ModLink
 {
     internal static class TestProgram
     {
         [STAThread]
-        public static int Main()
+        public static int Main(string[] args)
         {
             var bin=Path.GetFullPath(AppDomain.CurrentDomain.BaseDirectory);
-            var run=Path.Combine(bin,"check-"+Guid.NewGuid().ToString("N").Substring(0,8));
+            var run=Path.Combine(bin,"check-"+Guid.NewGuid().ToString("N"));
             string Folder(string name)=>Directory.CreateDirectory(Path.Combine(run,name)).FullName;
             try
             {
                 Policy.RejectLinks(bin);
+                if(args.Length!=0)
+                {
+                    if(args.Length<2 || args[0]!="--rehearse") throw new ArgumentException("Use --rehearse and a source profile.");
+                    PackRehearsal.Run(bin,run,args[1],args.Skip(2).ToArray());
+                    return 0;
+                }
                 CoreTests.Run(Folder("core"));
                 ProfileTests.Run(Folder("profiles"));
                 SyncTests.Run(Folder("sync"));
@@ -29,7 +35,11 @@ namespace ModLink
             finally
             {
                 if(Directory.Exists(run)&&Path.GetDirectoryName(run).TrimEnd('\\')==bin.TrimEnd('\\') &&
-                   Path.GetFileName(run).StartsWith("check-",StringComparison.Ordinal))Directory.Delete(run,true);
+                   Path.GetFileName(run).StartsWith("check-",StringComparison.Ordinal))
+                {
+                    Policy.RejectLinks(run);
+                    Directory.Delete(run,true);
+                }
             }
         }
     }
