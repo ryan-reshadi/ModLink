@@ -1,0 +1,174 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading;
+
+namespace ModLink
+{
+    // The creator's persistent record stores selections, never a second copy of the pack.
+    public sealed class Publication
+    {
+        public Manifest Last { get; set; }
+        public string Invite { get; set; }
+        public List<string> SkippedMods { get; set; }
+    }
+
+    public sealed class Selection : System.ComponentModel.INotifyPropertyChanged
+    {
+        bool included, bundled;
+        public event System.ComponentModel.PropertyChangedEventHandler PropertyChanged;
+        public void Refresh() => PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(""));
+        public bool Include { get => included; set { if (included!=value) { included=value; Refresh(); } } }
+        public bool Bundle { get => bundled; set { if (bundled!=value) { bundled=value; Refresh(); } } }
+        public Candidate File { get; set; }
+        public string Path => File.Path;
+        public string Method => Bundle ? "In release" : Policy.ValidUrl("modrinth",File.Url) ? "Modrinth" :
+            string.IsNullOrEmpty(File.Url) ? "Manual file" : "Manual link";
+        public string Size => Format.Bytes(File.Size);
+    }
+
+    public static class Format
+    {
+        public static string Count(int value,string noun) => value+" "+noun+(value==1?"":"s");
+        public static string Bytes(long count) => count < 1024 ? count + " B" :
+            count < 1048576 ? (count/1024d).ToString("0.#")+" KB" : (count/1048576d).ToString("0.##")+" MB";
+    }
+
+    public static class Publisher
+    {
+        internal static string Record(string state, Profile profile) =>
+            Path.Combine(state,"published",Files.Key(Path.GetFullPath(profile.Root).TrimEnd('\\').ToUpperInvariant())+".json");
+
+        public static Publication Previous(string state, Profile profile)
+        {
+            string record = Record(state,profile);
+            return File.Exists(record) ? Json.Read<Publication>(record) : new Publication();
+        }
+
+        public static List<Selection> Restore(List<Candidate> files, Manifest last, List<string> skippedMods=null)
+        {
+            var prior = last?.Files.ToDictionary(f=>f.Path, StringComparer.OrdinalIgnoreCase);
+            var skipped = new HashSet<string>(skippedMods??new List<string>(),StringComparer.OrdinalIgnoreCase);
+            var items = new List<Selection>();
+            foreach (var item in files)
+            {
+                Policy.CheckPath(item.Path);
+                PackFile saved = null;
+                prior?.TryGetValue(item.Path,out saved);
+                // Changes to a mod invalidate any prior permission or URL assumptions.
+                bool jar = item.Path.EndsWith(".jar",StringComparison.OrdinalIgnoreCase);
+                bool resource = item.Path.EndsWith(".zip", StringComparison.OrdinalIgnoreCase);
+                items.Add(new Selection {
+                    File=item, Include=saved!=null || (item.Suggested && !skipped.Contains(item.Path)),
+                    Bundle= !jar && !resource && (saved!=null ? saved.Source=="asset" : string.IsNullOrEmpty(item.Url))
+                });
+            }
+            return items;
+        }
+
+        public static Manifest Prepare(Profile profile, string id, string name, string creator, int version, string notes,
+            IEnumerable<Selection> selection, CancellationToken token, Manifest previous=null)
+        {
+            if (profile.Locked) throw new InvalidOperationException("Select an editable profile.");
+            var manifest = new Manifest {
+                Name=name, Publisher=creator, PackId=id, Version=version, Notes=notes,
+                Minecraft=profile.Minecraft, Loader=profile.Loader, LoaderVersion=profile.LoaderVersion
+            };
+            var prior=previous?.Files.ToDictionary(f=>f.Path,StringComparer.OrdinalIgnoreCase);
+            foreach (var row in selection.Where(s=>s.Include).OrderBy(s=>s.Path,StringComparer.OrdinalIgnoreCase))
+            {
+                token.ThrowIfCancellationRequested();
+                string path=Policy.Destination(profile.Root,row.Path);
+                long size = new FileInfo(path).Length;
+                if (size!=row.File.Size || size>Policy.MaxFile)
+                    throw new IOException("File changed since scanning or exceeds 512 MiB. Rescan " + row.Path);
+                string digest=Files.Hash(path),url=row.File.Url;
+                if(!row.Bundle && !Policy.ValidUrl("modrinth",url) && prior!=null && prior.TryGetValue(row.Path,out var old)
+                    && old.Sha256==digest && old.Source=="modrinth" && Policy.ValidUrl("modrinth",old.Url))
+                    url=old.Url;
+                var source = row.Bundle ? "asset" : Policy.ValidUrl("modrinth",url) ? "modrinth" : "manual";
+                manifest.Files.Add(new PackFile {
+                    Path=row.Path, Size=size, Sha256=digest, Source=source,
+                    Url=row.Bundle || !Policy.ValidUrl(source,url) ? "" : url
+                });
+            }
+            Policy.Validate(manifest);
+            return manifest;
+        }
+
+        public static List<string> Describe(Manifest next, Manifest last)
+        {
+            var lines = new List<string>();
+            var before = (last?.Files ?? new List<PackFile>()).ToDictionary(f=>f.Path,StringComparer.OrdinalIgnoreCase);
+            foreach (var file in next.Files)
+            {
+                string label="Add";
+                if (before.TryGetValue(file.Path,out var prev))
+                {
+                    before.Remove(file.Path);
+                    label=prev.Sha256==file.Sha256 && prev.Source==file.Source && prev.Url==file.Url ? "Keep" : "Update";
+                }
+                lines.Add($"{label,-8} {file.Source,-9} {file.Path}");
+            }
+            foreach (var file in before.Values) lines.Add("Remove             " + file.Path);
+            return lines;
+        }
+
+        public static string Export(string state, Profile profile, Manifest manifest, string output, CancellationToken token)
+        {
+            Policy.Validate(manifest);
+            if (profile.Locked) throw new InvalidOperationException("Choose an editable instance.");
+            string root=Path.GetFullPath(output).TrimEnd('\\')+"\\";
+            if (root.StartsWith(Path.GetFullPath(profile.Root).TrimEnd('\\')+"\\",StringComparison.OrdinalIgnoreCase))
+                throw new IOException("Choose a release folder outside the game instance.");
+            Policy.RejectLinks(root);
+            string final=Path.Combine(root,manifest.PackId+"-v"+manifest.Version);
+            if (Directory.Exists(final)) throw new IOException("This release folder already exists. Choose a new version or destination.");
+            string temp=Path.Combine(root,".preparing-"+Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(temp);
+            try
+            {
+                foreach(var file in manifest.Files)
+                {
+                    token.ThrowIfCancellationRequested();
+                    string source=Policy.Destination(profile.Root,file.Path);
+                    string check=source;
+                    if (file.Source=="asset")
+                    {
+                        check=Path.Combine(temp,file.AssetName);
+                        if (!File.Exists(check)) File.Copy(source,check);
+                    }
+                    if (new FileInfo(check).Length!=file.Size || Files.Hash(check)!=file.Sha256)
+                        throw new IOException(file.Path+" changed after review. Rescan the profile.");
+                }
+                var envelope=Signing.Sign(state,manifest);
+                Signing.Verify(envelope);
+                File.WriteAllBytes(Path.Combine(temp,"pack.json"),envelope);
+                token.ThrowIfCancellationRequested();
+                Directory.Move(temp,final);
+                return final;
+            }
+            finally { if(Directory.Exists(temp)) CleanExport(temp); }
+        }
+
+        // Only remove generated files from our own work directory.
+        public static void CleanExport(string folder)
+        {
+            Policy.RejectLinks(folder);
+            foreach(string path in Directory.EnumerateFiles(folder))
+            {
+                string name=Path.GetFileName(path);
+                if (name=="pack.json" || (name.StartsWith("file-") && name.EndsWith(".bin") && name.Length==73))
+                    File.Delete(path);
+            }
+            Directory.Delete(folder,false);
+        }
+
+        public static void Save(string state,Profile profile,Manifest manifest,string invite,IEnumerable<Selection> choices=null)
+        {
+            var skipped=choices?.Where(f=>f.File.Suggested&&!f.Include).Select(f=>f.Path).ToList();
+            Json.Write(Record(state,profile),new Publication{Last=manifest, Invite=invite, SkippedMods=skipped});
+        }
+    }
+}

@@ -1,0 +1,70 @@
+[CmdletBinding()]
+param([switch]$Test, [switch]$Package, [switch]$CoreOnly, [string]$GitHubClientId='', [string]$GitHubAppSlug='')
+$ErrorActionPreference = 'Stop'
+Push-Location -LiteralPath $PSScriptRoot
+$before = @{}
+foreach ($name in 'DOTNET_CLI_HOME','DOTNET_NOLOGO','DOTNET_CLI_TELEMETRY_OPTOUT','TMP','TEMP') {
+    $before[$name] = [Environment]::GetEnvironmentVariable($name,'Process')
+}
+try {
+$out = Join-Path $PSScriptRoot 'out'
+New-Item -Path $out -ItemType Directory -Force | Out-Null
+$sdk = Get-ChildItem -Directory 'C:\Program Files\dotnet\sdk' | Where-Object Name -Match '^\d+\.\d+\.\d+$' | Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1
+if (!$sdk -or [version]$sdk.Name -lt [version]'6.0.100') { throw 'Install the .NET SDK 6 or newer.' }
+$compiler = Join-Path $sdk.FullName 'Roslyn\bincore\csc.dll'
+$fx = 'C:\Program Files (x86)\Reference Assemblies\Microsoft\Framework\.NETFramework\v4.8'
+if (!(Test-Path -LiteralPath $fx)) { throw 'Install the .NET Framework 4.8 targeting pack.' }
+$libs = 'mscorlib','System','System.Core','System.Security','System.Data','System.Xml','System.Xml.Linq','System.Runtime.Serialization','System.Web.Extensions','System.Net.Http','System.IO.Compression','System.IO.Compression.FileSystem','System.Windows.Forms','System.Drawing','WindowsBase','PresentationCore','PresentationFramework','System.Xaml','System.Configuration','System.Management','Microsoft.CSharp'
+$refs = $libs | ForEach-Object { '/reference:' + (Join-Path $fx "$_.dll") }
+$env:DOTNET_CLI_HOME = $out
+$env:DOTNET_NOLOGO = '1'
+$env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
+$env:TMP = $out
+$env:TEMP = $out
+function Invoke-ModLinkCompiler([string[]]$FilesToBuild,[string[]]$Settings) {
+    & dotnet $compiler /nologo /nostdlib+ /langversion:10 /deterministic+ /optimize+ /utf8output @refs @Settings @FilesToBuild
+    if ($LASTEXITCODE -ne 0) { throw 'ModLink compilation failed.' }
+}
+$src = @(Get-ChildItem -Path src -Recurse -Filter '*.cs' -File | ForEach-Object FullName)
+if ($CoreOnly) {
+    $src = @('src/Contracts.cs','src/Policy.cs','src/Signing.cs','src/Publisher.cs') | Where-Object { Test-Path -LiteralPath $_ }
+    Invoke-ModLinkCompiler $src @('/target:library','/out:out/Core.dll')
+    return
+}
+$visuals = @('/resource:src/Main.xaml,ModLink.Main.xaml')
+if ($GitHubClientId -or $GitHubAppSlug) {
+    if ($GitHubClientId -cnotmatch '\A(?:Iv1\.[0-9a-fA-F]{16}|Iv23[A-Za-z0-9]{16})\z' -or $GitHubAppSlug -notmatch '\A[a-z0-9-]{1,100}\z') {
+        throw 'Supply both the public GitHub App client ID (Iv1. or Iv23) and the app slug. Never supply a secret.'
+    }
+    Set-Content -LiteralPath (Join-Path $out 'client.txt') -Value $GitHubClientId -Encoding Ascii
+    Set-Content -LiteralPath (Join-Path $out 'slug.txt') -Value $GitHubAppSlug -Encoding Ascii
+    $visuals += @('/resource:out/client.txt,ModLink.client','/resource:out/slug.txt,ModLink.slug')
+}
+Invoke-ModLinkCompiler $src (@('/target:winexe','/main:ModLink.Program','/out:out/ModLink.exe') + $visuals)
+$bytes = (Get-Item -LiteralPath out/ModLink.exe).Length
+Write-Host "Built out\ModLink.exe ($bytes bytes)"
+if ($Test) {
+    $testSources = @(Get-ChildItem -Path tests -Filter '*.cs' -File | ForEach-Object FullName)
+    Invoke-ModLinkCompiler ($src+$testSources) (@('/target:exe','/main:ModLink.TestProgram','/out:out/Tests.exe') + $visuals)
+    & "$out\Tests.exe"
+    if ($LASTEXITCODE -ne 0) { throw 'ModLink tests failed.' }
+}
+if ($Package) {
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $archive = Join-Path $out 'ModLink-portable.zip'
+    $binary = Join-Path $out 'ModLink.exe'
+    Compress-Archive -LiteralPath $binary -DestinationPath $archive -Force
+    $zip = [System.IO.Compression.ZipFile]::OpenRead($archive)
+    try {
+        if ($zip.Entries.Count -ne 1 -or $zip.Entries[0].FullName -cne 'ModLink.exe') { throw 'Unexpected archive contents.' }
+        $stream = $zip.Entries[0].Open()
+        try { $digest = (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash }
+        finally { $stream.Dispose() }
+        if ($digest -ne (Get-FileHash -LiteralPath $binary -Algorithm SHA256).Hash) { throw 'Archive verification failed.' }
+    } finally { $zip.Dispose() }
+    Write-Host "Verified out\ModLink-portable.zip ($((Get-Item -LiteralPath $archive).Length) bytes)"
+}
+} finally {
+    foreach ($name in $before.Keys) { [Environment]::SetEnvironmentVariable($name,$before[$name],'Process') }
+    Pop-Location
+}
