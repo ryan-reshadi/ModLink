@@ -357,7 +357,11 @@ namespace ModLink
             };
             return picker.ShowDialog()==System.Windows.Forms.DialogResult.OK?picker.SelectedPath:null;
         }
-        void OpenUrl(string url)=>Process.Start(new ProcessStartInfo(url){UseShellExecute=true});
+        void OpenUrl(string url)
+        {
+            if (!Policy.ValidWebUrl(url)) throw new InvalidDataException("Only https web links can be opened.");
+            Process.Start(new ProcessStartInfo(url){UseShellExecute=true});
+        }
         static string Details(Profile p)=>"Minecraft "+p.Minecraft+"   ·   "+p.Loader+" "+p.LoaderVersion+"   ·   "+p.Launcher;
         static bool Blank(string s)=>string.IsNullOrWhiteSpace(s);
         Profile Recheck(Profile original)

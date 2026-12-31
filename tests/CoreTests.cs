@@ -26,6 +26,12 @@ namespace ModLink
             Check(!Policy.ValidUrl("manual","file:///C:/abc"),"file URI");
             Check(!Policy.ValidUrl("modrinth","https://u@cdn.modrinth.com/data/x.jar"),"userinfo");
             Check(!Policy.ValidUrl("asset","https://example.org"),"unexpected url");
+            Check(Policy.ValidWebUrl("https://github.com/login/device") &&
+                Policy.ValidWebUrl("https://www.curseforge.com/minecraft/mc-mods/demo/files/1") &&
+                Policy.ValidWebUrl("https://modrinth.com/mod/demo"),"web link allowed");
+            foreach(var bad in new[]{null,"","file:///C:/abc","http://github.com/login/device","javascript:alert(1)",
+                "https://user@github.com/login/device","https://github.com\\evil","https://github.com/a\nb"})
+                Check(!Policy.ValidWebUrl(bad),"web link rejected: "+(bad??"null"));
             var game=Directory.CreateDirectory(Path.Combine(root,"game")).FullName;
             var p=Profiles.Custom(game);p.Minecraft="1.20.1";p.Loader="forge";p.LoaderVersion="47.4.0";
             Directory.CreateDirectory(Path.Combine(game,"mods"));

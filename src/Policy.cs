@@ -81,6 +81,13 @@ namespace ModLink
         }
 
         public static bool ValidId(string id) => Regex.IsMatch(id ?? "", @"\A[a-z0-9][a-z0-9-]{2,63}\z");
+        // Only https web links may be handed to the Windows shell. No user info or backslashes.
+        public static bool ValidWebUrl(string url)
+        {
+            if (url == null || url.Length > 2048 || url.Any(char.IsControl) || url.Contains("\\") ||
+                !Uri.TryCreate(url, UriKind.Absolute, out Uri u)) return false;
+            return u.Scheme == "https" && u.IsDefaultPort && u.UserInfo.Length == 0;
+        }
         public static bool ValidUrl(string source, string url)
         {
             if (source=="asset") return string.IsNullOrEmpty(url);
