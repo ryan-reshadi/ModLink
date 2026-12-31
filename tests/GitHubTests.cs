@@ -115,6 +115,11 @@ namespace ModLink
         public static void Run(string root)
         {
             checks=0;
+            // Mock handlers never open a TLS stream. Catch accidental legacy CLR defaults too.
+            Assert(AppDomain.CurrentDomain.SetupInformation.TargetFrameworkName == ".NETFramework,Version=v4.8",
+                "desktop build must declare its .NET Framework runtime target");
+            Assert(!AppContext.TryGetSwitch("Switch.System.Net.DontEnableSystemDefaultTlsVersions", out var legacyTls) || !legacyTls,
+                "Windows TLS defaults disabled by a legacy compatibility switch");
             Directory.CreateDirectory(root);
             var state = Path.Combine(root, "publisher");
             var release = Path.Combine(root, "release");
