@@ -2,11 +2,11 @@
 
 ## Summary
 
-This audit reviewed the ModLink repository at commit `a30b1ae` (source, build script, docs and tests). No critical, high or medium security problems were found. The app already validates pack paths, rejects links and traversal, verifies every download by size and SHA-256, signs and verifies manifests, pins publisher identity, protects the publisher key and GitHub session with Windows DPAPI (`CurrentUser`), keeps tokens out of logs, errors and the UI, and limits network requests to an explicit host list with bounded downloads and redirects.
+This audit reviewed the ModLink source, build script, docs and tests published in `bd88684` (the same file tree as the original local commit `a30b1ae`). No critical, high or medium security problems were found. The app already validates pack paths, rejects links and traversal, verifies every download by size and SHA-256, signs and verifies manifests, pins publisher identity, protects the publisher key and GitHub session with Windows DPAPI (`CurrentUser`), keeps tokens out of logs, errors and the UI, and limits network requests to an explicit host list with bounded downloads and redirects.
 
 One low-severity hardening fix was made: all links opened through the Windows shell now pass a central https-only check. Four low-severity or informational items are documented as recommendations because changing them would alter user-visible text or the accepted manifest URL format.
 
-All 471 automated checks and packaging passed after the change (`.\build.ps1 -Test -Package`).
+For current test counts and the subsequent live GitHub checks, see [Preview verification](PLAN.md#preview-verification). The first live sign-in exposed a missing .NET target declaration. Commit `76f222c` fixed it and added regression checks.
 
 ## Findings
 

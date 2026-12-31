@@ -49,13 +49,15 @@ ModLink is a small Windows companion for sharing Minecraft Java packs between fr
 
 ## Preview verification
 
-The local build passed all seven suites with 471 checks, including assertions repeated for each simulated HTTP request. The cross-launcher scenario published two signed releases from a synthetic CurseForge profile, updated a Prism profile and installed the latest release directly into an unused Modrinth profile. Only two changed files were fetched for the second release. The player's settings, world, extra mod and CraftedCore cache survived. The packaging check also verified the archived executable against the build.
+The local build passed all seven suites with 713 checks, including assertions repeated for each simulated HTTP request. The cross-launcher scenario published two signed releases from a synthetic CurseForge profile, updated a Prism profile and installed the latest release directly into an unused Modrinth profile. Only two changed files were fetched for the second release. The player's settings, world, extra mod and CraftedCore cache survived. The packaging check also verified the archived executable against the build.
 
 A separate opt-in rehearsal verified an existing launcher profile offline. The app scanned the profile read-only, signed two releases from a temporary snapshot and updated a disposable player folder. Reports, generated import ZIPs and all source content remain outside version control.
 
 ### Before public release
 
-- [ ] Authorize a registered GitHub App on a test account. Verify repository permissions, initial creation, publishing, refresh, a subsequent update and anonymous player downloads.
+- [x] Sign in from the Windows app, publish a signed mod list through the publisher API to a manually created pack repository and verify the anonymous download. The test used one selected repository, 89 CurseForge references and zero bundled files.
+- [x] Check all 89 IDs in the generated import ZIP. Link a disposable player profile with 88 existing mods and one exact file supplied locally. Verify a clean second check and intact player options, save and CraftedCore cache markers.
+- [ ] Verify automatic repository creation, token refresh, a second live release and bundled asset delivery with an independent publisher on a disposable pack.
 - [ ] Try native creation of empty profiles in each launcher, then test in-place updates, restricted downloads, offline behavior and Play on disposable installations.
 - [ ] Confirm real Modrinth source matching and current launcher metadata formats. Test recovery after a process interruption on a separate Windows account.
 - [ ] Check keyboard-only use and display scaling on another machine. Decide how to sign the Windows executable for public distribution. The current release signs pack manifests only.

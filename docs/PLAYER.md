@@ -13,9 +13,9 @@ A release signature lets you recognize the same publisher on later updates. It d
 Use this path when your launcher profile exists with the right Minecraft version, loader and loader version.
 
 1. Close Minecraft. In **Play / Update**, choose **Add profile → Choose game folder** or **Find profiles**, then check the versions on **Confirm profile** and choose **Use this profile**. You can also select an existing profile in the sidebar.
-2. Paste an invite such as `lantern-friends/lantern-lake`, or choose **Browse…** to open `pack.json` in a release folder. Choose **Preview invite**.
-3. Check the publisher, Minecraft version, loader and exact loader version. The example invite is only a placeholder and is never submitted.
-4. Choose **Check for updates**. Review each line: additions, updates, removals, repairs, adoptions and conflicts. **Adopt** means a matching local file will join the managed set. Extra local files stay where they are and can still affect the pack.
+2. Paste the creator's invite, or choose **Browse…** to open `pack.json` in a release folder. The example invite is a placeholder.
+3. Choose **Check for updates**. Verify the publisher and fingerprint. If your versions differ, switch to a compatible profile or use **Add profile → Enter an invite** to preview the requirements.
+4. Review additions, updates, removals, repairs, adoptions and conflicts. **Adopt** means a matching local file will join the managed set. Extra local files stay where they are and can still affect the pack.
 5. Read the trust confirmation. Tick **Minecraft is closed. I trust this publisher’s mods and scripts and approve the listed changes, including future management of adopted files.** Then choose **Install and link**. On later releases the button says **Apply update**. Tick **Open my launcher after the update** if you want ModLink to open it.
 
 ![Review changes and confirm trust](images/install.png)
@@ -24,7 +24,7 @@ Use this path when your launcher profile exists with the right Minecraft version
 
 Use this path when you do not have a compatible profile yet. The launcher still installs Minecraft, the loader and Java.
 
-1. Paste the invite or open `pack.json`, then choose **Preview invite**. Note the Minecraft version, loader and loader version shown on **Choose a compatible profile**.
+1. If another profile is selected, choose **Add profile → Enter an invite**. Paste the invite or open `pack.json`, then choose **Preview invite**. Note the Minecraft version, loader and loader version shown on **Choose a compatible profile**.
 2. Create an empty custom profile in your launcher with those exact versions. Close the launcher if it locks the profile. Choose **Choose profile**. On the **Add a profile** page, select its game folder with **Choose game folder** or **Find profiles**. Confirm the versions and choose **Use this profile**. ModLink keeps your invite for the next check.
 3. Optional for CurseForge: on the preview, choose **Save CurseForge ZIP**, import it once in CurseForge to create a new profile, then select that profile in ModLink. The ZIP lists mod IDs only. ModLink still installs configs, scripts and other files.
 4. Choose **Check for updates**, review the changes, tick the trust confirmation and choose **Install and link**. Then choose **Open launcher** or press Play in your launcher.

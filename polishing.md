@@ -4,6 +4,8 @@ These tasks can be handled independently. Pick one small task at a time. Use gen
 
 ## Small UI tasks
 
+- [ ] **Clarify device sign-in progress.** Once the code is visible, replace “Requesting a device code…” with “Waiting for GitHub approval…”. Keep the code out of the status bar, logs and screenshots. Use a synthetic prompt to check that a failed or expired attempt clears the old code.
+
 - [x] **Make the source list easier to read.** In `src/Main.xaml` and `src/PublishPage.cs`, label the file, size, source and Bundle columns. Keep long filenames readable via keyboard focus and tooltips. Test an unchecked config and a long mod name at the narrowest window size.
 - [x] **Keep the publisher actions visible.** The bottom of **Review release** can fall below the initial scroll area when the new-file filter appears. Check `out\next-release.png` and the minimum window height. Preserve scrolling and tab order.
 - [x] **Explain source labels in plain language.** Give “Manual file”, “Manual link”, “In release” and “Modrinth” one-sentence tooltips. Distinguish selecting a file from having permission to bundle it. Keep all current defaults and consent checks.

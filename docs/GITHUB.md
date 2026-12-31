@@ -2,7 +2,9 @@
 
 Local publishing and installation work without a GitHub App. The GitHub option gives each creator a dedicated **public** personal repository per pack. Its name, release notes, manifest and bundled files are visible to anyone, including people who never received the invite. Use local sharing when that audience would be inappropriate.
 
-## One-time setup for the app maintainer
+The Windows build includes [ModLink Publisher](https://github.com/apps/modlink-publisher). For your own pack, start at [First publish](#first-publish). Each creator installs that app on their own account. Players skip GitHub setup.
+
+## Optional setup for maintainers of a separate GitHub App
 
 1. [Register a GitHub App](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app). Set its homepage to the project's public URL, enable **Device Flow** and turn off webhooks. Choose **Any account** if other creators should be able to install it.
 2. Request **Repository creation** and **Contents** with write access. Leave unrelated permissions off. Repository creation allows the app to access repositories it creates. Contents allows uploading release assets. [Permission guide](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/choosing-permissions-for-a-github-app) · [Release API](https://docs.github.com/en/rest/releases/releases#create-a-release)
@@ -19,17 +21,17 @@ Run this from the ModLink project root with the two public values from your regi
 
 The resulting `out\ModLink-portable.zip` contains one executable. Publishers can use **Settings → Install GitHub App** and **Sign in** without copying credentials into the app. Each publisher authorizes the app for their own GitHub account. Players reading public releases skip this entirely.
 
-For development, use the two fields in **Settings** or the environment variables `MODLINK_GITHUB_CLIENT_ID` and `MODLINK_GITHUB_APP_SLUG`. Saved fields take precedence over environment variables and packaged defaults. To build without a registration, pass empty values for both arguments: `.uild.ps1 -Test -Package -GitHubClientId '' -GitHubAppSlug ''`.
+For development, use the two fields in **Settings** or the environment variables `MODLINK_GITHUB_CLIENT_ID` and `MODLINK_GITHUB_APP_SLUG`. Saved fields take precedence over environment variables and packaged defaults. To omit the packaged registration, run `.\build.ps1 -Test -Package -GitHubClientId '' -GitHubAppSlug ''`.
 
 ## First publish
 
-1. The creator [installs the app](https://docs.github.com/en/apps/using-github-apps/installing-a-github-app-from-a-third-party) on their personal account. Select only pack repositories. If GitHub requires an existing repository to select, create a new public repository with a README and the description `ModLink pack game-night`, replacing `game-night` with the exact pack ID. Choose only that repository.
+1. Choose **Settings → Install GitHub App**, then your personal account and **Only select repositories**. If GitHub requires an existing repository, [create a public repository](https://github.com/new) with a README and the description `ModLink pack game-night`, replacing `game-night` with the exact pack ID. Return to the installation and select only that pack repository. The app requests read access to metadata and write access to contents and repository creation.
 2. Start sign-in from the publisher. Enter the **displayed code** at [github.com/login/device](https://github.com/login/device). Check the app name and GitHub account before approving. Only enter a code from the session you started.
 3. Review the complete file selection. Keep third-party mods at approved sources and include only assets you have permission to distribute. Scripts and configuration files may contain private data, so review their contents too.
 4. Enter a repository name such as `game-night`. ModLink checks the signed release and creates the public repository when it is missing. The repository description `ModLink pack <pack-id>` identifies its purpose. Keep the description intact. Existing repositories must have this exact marker, belong to the active personal account and be public and writable.
 5. Publish and send the resulting `owner/game-night` to friends. They can fetch the current signed release without GitHub accounts. Compare the signing fingerprint over a trusted channel before the first installation.
 
-## Using a public invite before registering the app
+## Manual uploads without publisher sign-in
 
 You can upload an approved local release yourself to try the player workflow. Only use this option for content intended for public distribution.
 
@@ -43,6 +45,8 @@ The ModLink source repository and the repository for a pack have different purpo
 ## Later releases
 
 Keep the same pack ID, repository and Windows publisher signing key. ModLink increments the version after a successful release and checks the previous signed manifest against the current key, pack ID and version. Republishing the same signed payload simply returns its invite. A replacement of an existing version with different content is refused.
+
+For a release containing only mod references, confirm that every selection is a mod, **0 B bundled** is shown and the CurseForge count matches the expected mods. A signature, file hashes, mod filenames, provider IDs and release metadata go into `pack.json`. Any missing scripts, overrides, maps or configs stay outside the install. A CurseForge ZIP helps with the initial import. Later updates can still require exact original files for manual entries.
 
 Each release uses a tag like `v3`. ModLink uploads the bundled assets and then the signed `pack.json`, checking upload receipts before publishing. The client reads the [latest manifest](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases) and downloads assets for that specific version. An update published during a review cannot change which version the player installs.
 

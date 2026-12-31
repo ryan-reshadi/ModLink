@@ -10,7 +10,7 @@ Players start with the [player guide](docs/PLAYER.md). The [pack management guid
 
 Extract the portable ZIP and run `ModLink.exe` on Windows with .NET Framework 4.8. The executable is unsigned. Use a build from someone you trust. It runs with normal user permissions and needs write access to the selected game folder and your local app data. A desktop shortcut is optional.
 
-For a first trial, use disposable profiles. Automated checks cover generated CurseForge, Prism Launcher and Modrinth fixtures. Live launcher imports, handoffs and GitHub publishing still need validation.
+For a first trial, use disposable profiles. Automated checks cover generated CurseForge, Prism Launcher and Modrinth fixtures. A live test verified GitHub sign-in, publication of a signed mod list and anonymous download. Native launcher imports and handoffs still need validation.
 
 ## Publish a pack
 
