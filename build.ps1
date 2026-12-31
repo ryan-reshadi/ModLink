@@ -1,7 +1,12 @@
 [CmdletBinding()]
-param([switch]$Test, [switch]$Package, [switch]$CoreOnly, [string]$GitHubClientId='', [string]$GitHubAppSlug='',
+param([switch]$Test, [switch]$Package, [switch]$CoreOnly, [switch]$Official, [switch]$SignUpdate,
+      [string]$GitHubClientId='', [string]$GitHubAppSlug='',
       [string]$RehearseProfile='', [string[]]$SharedPaths=@())
 $ErrorActionPreference = 'Stop'
+if ($SignUpdate) { $Official=$true; $Test=$true; $Package=$true }
+if ($Official -and ($CoreOnly -or $PSBoundParameters.ContainsKey('GitHubClientId') -or $PSBoundParameters.ContainsKey('GitHubAppSlug'))) {
+    throw 'Official builds use the standard ModLink desktop and GitHub registration.'
+}
 if ($SharedPaths.Count -and !$RehearseProfile) { throw 'SharedPaths requires RehearseProfile.' }
 if ($RehearseProfile) {
     if ($CoreOnly) { throw 'A profile rehearsal requires the full application.' }
@@ -43,6 +48,10 @@ if ($CoreOnly) {
     return
 }
 $visuals = @('/resource:src/Main.xaml,ModLink.Main.xaml','/resource:src/ModLink.ico,ModLink.ico')
+# A local build or fork must never silently replace itself with our official release.
+if ($Official) {
+    $visuals += '/resource:src/UpdateKey.txt,ModLink.updateKey'
+}
 # These identify the public GitHub App. No user credential or client secret ships with ModLink.
 if (!$PSBoundParameters.ContainsKey('GitHubClientId') -and !$PSBoundParameters.ContainsKey('GitHubAppSlug')) {
     $GitHubClientId='Iv23liapzIsyle9yAg7h'
@@ -85,6 +94,11 @@ if ($Package) {
         if ($digest -ne (Get-FileHash -LiteralPath $binary -Algorithm SHA256).Hash) { throw 'Archive verification failed.' }
     } finally { $zip.Dispose() }
     Write-Host "Verified out\ModLink-portable.zip ($((Get-Item -LiteralPath $archive).Length) bytes)"
+    if ($SignUpdate) {
+        & (Join-Path $PSScriptRoot 'scripts\Sign-AppUpdate.ps1')
+        & "$out\Tests.exe" --verify-update
+        if ($LASTEXITCODE -ne 0) { throw 'Update signature verification failed. Do not publish this build.' }
+    }
 }
 } finally {
     foreach ($name in $before.Keys) { [Environment]::SetEnvironmentVariable($name,$before[$name],'Process') }

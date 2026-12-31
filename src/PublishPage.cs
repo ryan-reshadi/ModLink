@@ -194,6 +194,7 @@ namespace ModLink
         internal void Settings()
         {
             Begin("Settings","Settings","Public packs work without a player account. GitHub sign-in is for publishers.");
+            AppUpdateSettings();
             var client=Field("GitHub client ID",ClientId);
             var slug=Field("GitHub App slug",AppSlug);
             var code=Text("",15,Mint,true);

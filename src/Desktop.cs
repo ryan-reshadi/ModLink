@@ -28,6 +28,7 @@ namespace ModLink
         public List<LocalProfile> Library { get; set; } = new List<LocalProfile>();
         public string ClientId { get; set; }
         public string AppSlug { get; set; }
+        public bool DisableAppUpdates { get; set; }
     }
 
     public sealed class ReviewRowView
@@ -108,6 +109,7 @@ namespace ModLink
                 var app = new Application();
                 string state=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"ModLink");
                 using var desktop=new Desktop(state);
+                desktop.Window.ContentRendered+=desktop.OnAppReady;
                 app.Run(desktop.Window);
             }
             catch(Exception e) { MessageBox.Show(e.GetBaseException().Message,"ModLink",MessageBoxButton.OK,MessageBoxImage.Error); }
@@ -124,8 +126,11 @@ namespace ModLink
         GitHub git;
         string section="Player";
         CancellationTokenSource running;
-        internal Desktop(string stateRoot)
+        internal Desktop(string stateRoot) : this(stateRoot,AppUpdates.Official(Registration("updateKey"))) {}
+
+        internal Desktop(string stateRoot,AppUpdates appUpdates)
         {
+            updates=appUpdates;
             state=Path.GetFullPath(stateRoot);
             Policy.RejectLinks(state);
             preferences=Path.Combine(state,"preferences.json");
@@ -134,6 +139,7 @@ namespace ModLink
             git=new GitHub(state,ClientId);
             using var resource=typeof(Desktop).Assembly.GetManifestResourceStream("ModLink.Main.xaml");
             Window=(Window)XamlReader.Load(resource);
+            Get<TextBlock>("AppVersion").Text="Windows  ·  Preview "+AppUpdates.Current.ToString(3);
             using(var icon=typeof(Desktop).Assembly.GetManifestResourceStream("ModLink.ico"))
                 if(icon!=null)Window.Icon=BitmapFrame.Create(icon,BitmapCreateOptions.None,BitmapCacheOption.OnLoad);
             Window.MaxHeight=Math.Max(Window.MinHeight,SystemParameters.WorkArea.Height);
@@ -148,7 +154,7 @@ namespace ModLink
             Player();
         }
 
-        public void Dispose(){git.Dispose();}
+        public void Dispose(){updateCheck?.Cancel();git.Dispose();}
         static string Registration(string field)
         {
             using var resource=typeof(Desktop).Assembly.GetManifestResourceStream("ModLink."+field);

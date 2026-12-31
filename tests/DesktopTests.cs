@@ -5,6 +5,7 @@ using System.Linq;
 using System.IO;
 using System.Reflection;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
@@ -23,7 +24,12 @@ namespace ModLink
             var state=Path.Combine(root,"state");
             var app=new Application();
             SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
-            using var d=new Desktop(state);
+            int fetches=0,swaps=0,cleanups=0;
+            var pending=new TaskCompletionSource<AppUpdate>();
+            Func<CancellationToken,Task<AppUpdate>> fetch=ct=>pending.Task;
+            var service=new AppUpdates(ct=>{Interlocked.Increment(ref fetches);return fetch(ct);},
+                _=>swaps++,()=>cleanups++);
+            using var d=new Desktop(state,service);
             int checks=0;
             void Check(bool ok,string message) {if(!ok)throw new Exception("Desktop: "+message);checks++;}
             var panel=d.Get<StackPanel>("Page");
@@ -117,6 +123,38 @@ namespace ModLink
             Check(placeholder.Visibility==Visibility.Visible,"placeholder returns when cleared");
             d.Get<Button>("Creator").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Render("creator");CheckAccessible("creator");
             d.Settings();Render("settings",850,590);CheckAccessible("settings");
+
+            // No GitHub or file replacement in UI tests. Exercise the real dispatcher
+            // with a pending request so opting out can race a completed download.
+            Check(AppUpdates.Official("")==null,"local builds have no release source");
+            Check(d.Get<TextBlock>("AppVersion").Text.EndsWith(AppUpdates.Current.ToString(3)),"running version");
+            var automatic=Find<CheckBox>("Automatically update ModLink on launch");
+            var manual=Find<Button>("Check and install");
+            Check(automatic.IsChecked==true && fetches==0,"default on, no work before window renders");
+            d.OnAppReady(null,EventArgs.Empty);
+            Wait(()=>fetches==1);
+            Check(cleanups==1&&!manual.IsEnabled&&d.Get<Grid>("Work").IsEnabled,"background check independent of pack work");
+            Check(d.CheckAppAsync().IsCompleted && fetches==1,"no overlapping checks");
+            automatic.IsChecked=false;
+            automatic.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+            pending.SetResult(new AppUpdate{Version=new Version(1,0,0)});
+            Wait(()=>manual.IsEnabled);
+            Check(swaps==0 && Json.Read<Preferences>(Path.Combine(state,"preferences.json")).DisableAppUpdates,"opt out cancels installation and persists");
+            using(var reopened=new Desktop(state,service))
+            {
+                reopened.OnAppReady(null,EventArgs.Empty);
+                Check(cleanups==2 && fetches==1,"disabled on relaunch, cleanup still runs");
+            }
+            fetch=ct=>Task.FromException<AppUpdate>(new IOException("offline"));
+            Click("Check and install");Wait(()=>manual.IsEnabled);
+            Check(fetches==2 && swaps==0 && d.Get<Grid>("Work").IsEnabled,"manual retry handles offline");
+            fetch=ct=>Task.FromResult<AppUpdate>(null);
+            Click("Check and install");Wait(()=>manual.IsEnabled);
+            Check(fetches==3 && swaps==0,"manual check current");
+            fetch=ct=>Task.FromResult(new AppUpdate { Version=new Version(1,0,0) });
+            Click("Check and install");Wait(()=>swaps==1);
+            Check(!manual.IsEnabled&&d.Get<TextBlock>("AppNotice").Text.Contains("1.0.0"),"restart notice and no repeat swap");
+            d.Get<TextBlock>("AppNotice").Visibility=Visibility.Collapsed;
 
             // Review row shapes, labels and high contrast are tested without color.
             foreach(var kind in new[]{"Add","Update","Remove","Conflict","Keep","Adopt","Repair","Info"})

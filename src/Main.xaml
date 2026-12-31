@@ -140,7 +140,9 @@
      </StackPanel>
      <StackPanel DockPanel.Dock="Bottom">
       <Button Name="Add" Content="+  Add profile" Margin="0,8,0,10"/>
-      <TextBlock Text="Windows  ·  Preview 0.2" Foreground="#92A6B7" HorizontalAlignment="Center" FontSize="12"/>
+      <TextBlock Name="AppNotice" Foreground="{StaticResource Mint}" Margin="7,2,7,9" FontSize="12"
+                 TextWrapping="Wrap" TextAlignment="Center" Visibility="Collapsed"/>
+      <TextBlock Name="AppVersion" Foreground="#92A6B7" HorizontalAlignment="Center" FontSize="12"/>
      </StackPanel>
      <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel Name="Library"/></ScrollViewer>
     </DockPanel>
