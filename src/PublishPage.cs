@@ -58,7 +58,11 @@ namespace ModLink
             var list=new ListBox{Height=198,ItemTemplate=(DataTemplate)Window.FindResource("FileRow"),Margin=Gap()};
             var view=new ListCollectionView(choices);
             list.ItemsSource=view;
-            view.Filter=o=>((Selection)o).Path.IndexOf(filter.Text.Trim(),StringComparison.OrdinalIgnoreCase)>=0;
+            var added=Publisher.NewFiles(prior,choices);
+            var onlyNew=new CheckBox{Content="Show only new files since the last release ("+added.Count+")"};
+            onlyNew.Click+=(_,__)=>view.Refresh();
+            view.Filter=o=>(onlyNew.IsChecked!=true || added.Contains(((Selection)o).Path)) &&
+                ((Selection)o).Path.IndexOf(filter.Text.Trim(),StringComparison.OrdinalIgnoreCase)>=0;
             filter.TextChanged+=(_,__)=>view.Refresh();
             void Count()=>count.Text=choices.Count(f=>f.Include)+" of "+choices.Count+" selected  ·  "+
                 choices.Count(f=>f.Include && f.Bundle)+" bundled  ·  "+choices.Count(f=>f.Include && f.Method.StartsWith("Manual"))+" manual";
@@ -72,6 +76,7 @@ namespace ModLink
             }
             Add(Pair(Labeled("Filter by path",filter),Stack(Text("Selection",13,White,true),
                 Row(Btn("Select visible",()=>Toggle(true)),Btn("Clear visible",()=>Toggle(false))))));
+            if(added.Count!=0)Add(onlyNew);
             Add(Text("Select files on the left. Choose Bundle only if you have permission to distribute a copy. Other files use a download link or require the original file.",13));
             Add(list);
             Add(Row(AsyncBtn("Review release","Hashing the selected files…",async ct=>{

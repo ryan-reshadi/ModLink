@@ -77,6 +77,17 @@ namespace ModLink
             Check(Find<Button>("Save local release")!=null,"local publisher ready");
             var m=Publisher.Prepare(profile,"lake","Lantern Lake","Creator",1,"Added new lanterns.",Publisher.Restore(Profiles.Inventory(profile),null).Select(r=>{r.Bundle=r.Include=true;return r;}),CancellationToken.None);
             var folder=Publisher.Export(state,profile,m,root,CancellationToken.None);
+            Publisher.Save(state,profile,m,"",Publisher.Restore(Profiles.Inventory(profile),m));
+            File.WriteAllText(Path.Combine(game,"config","next.toml"),"example=true");
+            d.Creator();Click("Scan profile");Wait();Render("next-release");
+            var newFiles=Find<CheckBox>("Show only new files since the last release (1)");
+            newFiles.IsChecked=true;
+            newFiles.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+            var filtered=Descend(panel).OfType<ListBox>().Single();
+            Check(filtered.Items.Count==1 && ((Selection)filtered.Items[0]).Path=="config/next.toml" &&
+                !((Selection)filtered.Items[0]).Include,"review only additions without selecting them");
+            Click("Select visible");
+            Check(((Selection)filtered.Items[0]).Include,"opt into new files from the filtered list");
             string subscriber=Directory.CreateDirectory(Path.Combine(root,"target")).FullName;
             File.WriteAllText(Path.Combine(subscriber,"minecraftinstance.json"),File.ReadAllText(Path.Combine(game,"minecraftinstance.json")).Replace("Lantern Lake","New profile"));
             var path=Path.Combine(folder,"pack.json");

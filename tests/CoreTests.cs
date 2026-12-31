@@ -17,9 +17,10 @@ namespace ModLink
                 "mods/../private.jar","config/../../mods/x.jar","/mods/a.jar","mods\\bad.jar","config/a /a.json","config/PRN.json",
                 "kubejs/server_scripts/CON.js","kubejs/assets/.ssh/a.json","config/voicechat/config.json","config/CraftedCore/Cache/skin.json",
                 "mods/.ignored.jar","config/client.toml","config/passWord.json","config/double//sep.toml","kubejs/probe/api.json",
+                "tacz/unused.lua","tacz/pack/temp/run.lua","tacz/tacz_default_gun/assets/namespace/scripts/script.lua",
                 "saves/level.dat","kubejs/server_scripts/test.cmd","kubejs_src/a.ts","mods/A~1.jar","mods/ab\u202ej.jar"})
                 Check(!Policy.Allowed(path),"allowed "+path);
-            foreach(var path in new[] {"mods/[1] test.jar","config/pack/mod.toml","kubejs/startup_scripts/init.js","defaultconfigs/forge-server.toml","resourcepacks/example.zip"})
+            foreach(var path in new[] {"mods/[1] test.jar","config/pack/mod.toml","kubejs/startup_scripts/init.js","defaultconfigs/forge-server.toml","resourcepacks/example.zip","tacz/pack/assets/namespace/scripts/state.lua"})
                 Check(Policy.Allowed(path),"excluded "+path);
             Check(!Policy.ValidUrl("modrinth","https://cdn.modrinth.com.example.com/data/x.jar"),"host");
             Check(!Policy.ValidUrl("manual","file:///C:/abc"),"file URI");
@@ -57,6 +58,10 @@ namespace ModLink
             var pub=Publisher.Previous(root,p);
             var restored=Publisher.Restore(choices,pub.Last,pub.SkippedMods);
             Check(!restored[1].Include && restored[2].Include,"persist declined mods and suggest new ones");
+            Check(Publisher.NewFiles(pub,restored).Count==0,"skip previously reviewed local choices");
+            var upcoming=Publisher.Restore(choices.Concat(new[]{new Candidate{Path="config/new.toml"}}).ToList(),pub.Last,pub.SkippedMods);
+            Check(Publisher.NewFiles(pub,upcoming).SetEquals(new[]{"config/new.toml"}) && !upcoming.Last().Include,"flag new configs without sharing them");
+            Check(!System.Text.Encoding.UTF8.GetString(Json.Encode(pub.Last)).Contains("skipped.jar"),"reviewed exclusions stay local");
             Check(!restored.Any(r=>r.Bundle),"review permissions for each jar");
             m.Files.Add(new PackFile{Path="mods/BASIC.jar",Sha256=original.Sha256,Source="manual",Size=4});
             Reject(()=>Signing.Sign(root,m),"case collision");

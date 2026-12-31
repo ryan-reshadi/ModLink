@@ -12,6 +12,8 @@ namespace ModLink
         public Manifest Last { get; set; }
         public string Invite { get; set; }
         public List<string> SkippedMods { get; set; }
+        // Local only. A new script or config needs review before joining a release.
+        public List<string> SeenPaths { get; set; }
     }
 
     public sealed class Selection : System.ComponentModel.INotifyPropertyChanged
@@ -67,6 +69,15 @@ namespace ModLink
             return items;
         }
 
+        public static HashSet<string> NewFiles(Publication prior,IEnumerable<Selection> choices)
+        {
+            var added=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if(prior.Last==null)return added;
+            var seen=new HashSet<string>(prior.SeenPaths??prior.Last.Files.Select(f=>f.Path).ToList(),StringComparer.OrdinalIgnoreCase);
+            foreach(var row in choices)if(!seen.Contains(row.Path))added.Add(row.Path);
+            return added;
+        }
+
         public static Manifest Prepare(Profile profile, string id, string name, string creator, int version, string notes,
             IEnumerable<Selection> selection, CancellationToken token, Manifest previous=null)
         {
@@ -110,7 +121,8 @@ namespace ModLink
                 if (before.TryGetValue(file.Path,out var prev))
                 {
                     before.Remove(file.Path);
-                    label=prev.Sha256==file.Sha256 && prev.Source==file.Source && prev.Url==file.Url ? "Keep" : "Update";
+                    label=prev.Sha256==file.Sha256 && prev.Source==file.Source && prev.Url==file.Url &&
+                        prev.CurseForge?.Project==file.CurseForge?.Project && prev.CurseForge?.File==file.CurseForge?.File ? "Keep" : "Update";
                 }
                 lines.Add($"{label,-8} {file.Source,-9} {file.Path}");
             }
@@ -172,7 +184,8 @@ namespace ModLink
         public static void Save(string state,Profile profile,Manifest manifest,string invite,IEnumerable<Selection> choices=null)
         {
             var skipped=choices?.Where(f=>f.File.Suggested&&!f.Include).Select(f=>f.Path).ToList();
-            Json.Write(Record(state,profile),new Publication{Last=manifest, Invite=invite, SkippedMods=skipped});
+            Json.Write(Record(state,profile),new Publication{Last=manifest, Invite=invite, SkippedMods=skipped,
+                SeenPaths=choices?.Select(f=>f.Path).ToList()});
         }
     }
 }

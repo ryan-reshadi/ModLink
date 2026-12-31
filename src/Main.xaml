@@ -104,7 +104,7 @@
      </StackPanel>
      <StackPanel DockPanel.Dock="Bottom">
       <Button Name="Add" Content="+  Add profile" Margin="0,8,0,10"/>
-      <TextBlock Text="Windows  ·  Preview 0.1" Foreground="#92A6B7" HorizontalAlignment="Center" FontSize="12"/>
+      <TextBlock Text="Windows  ·  Preview 0.2" Foreground="#92A6B7" HorizontalAlignment="Center" FontSize="12"/>
      </StackPanel>
      <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel Name="Library"/></ScrollViewer>
     </DockPanel>
