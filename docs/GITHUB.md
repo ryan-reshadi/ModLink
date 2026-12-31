@@ -29,6 +29,17 @@ For development, use the two fields in **Settings** or the environment variables
 4. Enter a repository name such as `game-night`. ModLink checks the signed release and creates the public repository when it is missing. The repository description `ModLink pack <pack-id>` identifies its purpose. Keep the description intact. Existing repositories must have this exact marker, belong to the active personal account and be public and writable.
 5. Publish and send the resulting `owner/game-night` to friends. They can fetch the current signed release without GitHub accounts. Compare the signing fingerprint over a trusted channel before the first installation.
 
+## Using a public invite before registering the app
+
+You can upload an approved local release yourself to try the player workflow. Only use this option for content intended for public distribution.
+
+1. Create a dedicated public GitHub repository for this pack. Initialize it with a README and set its description to `ModLink pack <pack-id>` with the exact ID if you plan to enable in-app publishing later.
+2. In ModLink, choose **Save local release**. Find the resulting folder, such as `game-night-v1`.
+3. [Draft a GitHub release](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository?tool=webui) with the matching tag, such as `v1`. Upload the individual `pack.json` and **all** accompanying `.bin` files with their original names. The updater fetches them directly by name.
+4. Check the uploaded files and publish the release as the latest stable release. Test the `owner/repository` invite in **Preview invite**. Keep that same repository and use the matching new tag for every subsequent version.
+
+The ModLink source repository and the repository for a pack have different purposes. Keep pack files, local credentials and player profiles out of the app source repository.
+
 ## Later releases
 
 Keep the same pack ID, repository and Windows publisher signing key. ModLink increments the version after a successful release and checks the previous signed manifest against the current key, pack ID and version. Republishing the same signed payload simply returns its invite. A replacement of an existing version with different content is refused.

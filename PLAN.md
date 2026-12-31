@@ -2,7 +2,7 @@
 
 ModLink is a small Windows companion for sharing Minecraft Java packs between friends. A creator publishes from an existing instance. A player chooses a compatible instance in their preferred launcher and updates it in place. Each launcher keeps its own accounts, installation and Play button.
 
-**Preview 0.1** implements the publisher and updater. See the [quick start](README.md) for usage and the [GitHub guide](docs/GITHUB.md) for maintainer setup.
+**Preview 0.2** implements the publisher and updater. See the [quick start](README.md), [management guide](docs/MANAGING.md) and [GitHub setup](docs/GITHUB.md).
 
 ## Product decisions
 
@@ -15,7 +15,7 @@ ModLink is a small Windows companion for sharing Minecraft Java packs between fr
 ## Player workflow
 
 1. Paste an invite or open a local `pack.json`. Show the publisher, signing key fingerprint, Minecraft version, loader, release notes and file changes before touching the profile.
-2. Select an existing compatible profile. For a first install, guide the player through creating an empty custom profile with the matching game and loader in their launcher, then populate it from the same release. A launcher-native import can streamline this later.
+2. Select an existing compatible profile. For a first install, use the optional CurseForge ZIP of exact mod references or create an empty custom profile with the matching game and loader in the launcher. Verify and populate that profile from the same signed release.
 3. Match files by content. Reuse matching mods even when filenames differ. Review additions, replacements, removals, missing downloads and conflicts. Require consent before adopting an existing file. Leave unknown files alone. Offer guided manual downloads when an author restricts access.
 4. Update only the selected, installed profile with Minecraft closed. Verify downloads in staging, keep a journal and temporary backups of changed files, then commit the new local record. Recover from a failed or interrupted commit. Clean temporary data and avoid retaining full copies of packs.
 5. Offer launch through supported launcher commands or open the launcher for the player to press Play. Check for updates only on request. Repair missing managed files, flag local edits, and let players unlink without removing installed files.
@@ -49,7 +49,9 @@ ModLink is a small Windows companion for sharing Minecraft Java packs between fr
 
 ## Preview verification
 
-The local build passed all six suites with 401 checks, including assertions repeated for each simulated HTTP request. The cross-launcher scenario published two signed releases from a synthetic CurseForge profile, updated a Prism profile and installed the latest release directly into an unused Modrinth profile. Only two changed files were fetched for the second release. The player's settings, world, extra mod and CraftedCore cache survived. The packaging check also verified the archived executable against the build.
+The local build passed all seven suites with 471 checks, including assertions repeated for each simulated HTTP request. The cross-launcher scenario published two signed releases from a synthetic CurseForge profile, updated a Prism profile and installed the latest release directly into an unused Modrinth profile. Only two changed files were fetched for the second release. The player's settings, world, extra mod and CraftedCore cache survived. The packaging check also verified the archived executable against the build.
+
+A separate opt-in rehearsal verified an existing launcher profile offline. The app scanned the profile read-only, signed two releases from a temporary snapshot and updated a disposable player folder. Reports, generated import ZIPs and all source content remain outside version control.
 
 ### Before public release
 

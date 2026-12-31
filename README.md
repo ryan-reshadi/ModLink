@@ -1,21 +1,21 @@
 # ModLink
 
-**Windows preview 0.1** · Publish a Minecraft Java pack from an existing profile, then install or update it in a friend’s preferred launcher.
+**Windows preview 0.2** · Publish a Minecraft Java pack from an existing profile, then install or update it in a friend’s preferred launcher.
 
-The [build plan](PLAN.md) covers the product and release criteria. The [GitHub setup guide](docs/GITHUB.md) explains how one app registration can serve multiple publishers.
+Start with [Managing a pack](docs/MANAGING.md) for the creator and player workflows. The [build plan](PLAN.md) covers release criteria. The [GitHub setup guide](docs/GITHUB.md) explains how one app registration can serve multiple publishers.
 
 ## Start here
 
 Extract the portable ZIP and run `ModLink.exe` on Windows with .NET Framework 4.8. The executable is unsigned. Use a build from someone you trust. It runs with normal user permissions and needs write access to the selected game folder and your local app data. A desktop shortcut is optional.
 
-For a first trial, use disposable profiles. The preview has been tested with generated CurseForge, Prism Launcher and Modrinth fixtures. Live launcher handoffs and GitHub publishing still need validation.
+For a first trial, use disposable profiles. Automated checks cover generated CurseForge, Prism Launcher and Modrinth fixtures. Live launcher imports, handoffs and GitHub publishing still need validation.
 
 ## Publish a pack
 
 1. Close Minecraft. In **Publish**, select **Add profile** and choose the game folder where you edit the pack. **Find profiles** can also search a launcher folder you pick. Confirm the version details.
 2. Choose **Scan profile**. Enter a name, a stable pack ID such as `game-night`, your publisher name and optional release notes. Active mods are suggested. Select the specific shared configs, resources and scripts your friends need.
 3. Choose **Match on Modrinth** to look up exact versions of selected mods. This optional request sends file hashes to Modrinth. Only choose **Bundle** for files you own or have permission to distribute. Review scripts and configuration contents for private information.
-4. Choose **Review release**. Check the additions, changes, removals and manual downloads. Confirm the selection.
+4. Choose **Review release**. Check the additions, changes, removals and manual downloads. The publisher indicates how many mods qualify for a first-install CurseForge ZIP. Confirm the selection.
 5. Choose **Save local release** and select a folder outside the game instance. Share the **whole resulting release folder**, including `pack.json` and all `.bin` assets. You can zip that folder for transport. Send the displayed publisher fingerprint through a trusted channel.
 6. For a permanent invite instead, connect GitHub in **Settings** before preparing a release. **Publish publicly** creates or reuses a dedicated public repository on the publisher’s account. Share the resulting `owner/repository` invite. Anyone can see public releases.
 
@@ -32,7 +32,7 @@ An entirely local install works when the required files are already present, bun
 ## Install and update
 
 1. Open **Play / Update**, enter `owner/repository` or browse to the extracted `pack.json`, then select **Preview invite**. With another profile already selected, use **Add profile → Enter an invite**.
-2. Use an editable existing profile with the same Minecraft version, loader and exact loader version. For a **first install**, create an empty custom profile in your launcher with the versions shown in the preview. ModLink populates it. The launcher handles Minecraft, the loader, game login and Java.
+2. Use an editable existing profile with the same Minecraft version, loader and exact loader version. For a **first install**, create an empty custom profile with the previewed versions. Where available, **Save CurseForge ZIP** offers another option. Verify the publisher and import this reference-only ZIP once in CurseForge. The launcher handles game installation and supported mods. Finish setup in ModLink before playing.
 3. With Minecraft closed, choose the profile, verify its path and select **Check for updates**. Close Modrinth before reading its profile database. Managed profiles are blocked to avoid competing update systems.
 4. Review the publisher fingerprint and file list. **Adopt** means a matching local file will be managed by future releases. Use **Locate files** for manual downloads. ModLink verifies the exact contents.
 5. Confirm trust and choose **Install and link**. Use **Open launcher** when ready. Default Prism installations can launch a recognized instance directly. Other installations may need you to choose the profile and press Play.
@@ -41,7 +41,7 @@ An entirely local install works when the required files are already present, bun
 ## What changes on the computer
 
 - Only the selected profile is checked on request. There is no background service, startup task, pack catalogue or automatic download for other profiles.
-- The updater stages changes, verifies file sizes and SHA-256 hashes and records a recovery journal. It removes a file only if a previously accepted release managed it and its contents still match. **Recover interrupted update** handles a pending transaction with Minecraft closed.
+- The updater stages changes, verifies file sizes and SHA-256 hashes and records a recovery journal. Small shared files travel in compressed groups. Only changed files are written into the profile. The updater removes a file only if a previously accepted release managed it and its contents still match. **Recover interrupted update** handles a pending transaction with Minecraft closed.
 - ModLink excludes `options.txt`, saves, screenshots, logs, launcher metadata, `mods/.connector` and `config/craftedcore/cache`. An existing broken cache is left alone. Exclusions cannot detect every mod-specific personal preference, so review shared files carefully.
 - Local edits to managed files and different files at the same path block the update. Back up the affected files and resolve the conflict before checking again. Extra local mods stay in place and may still affect compatibility.
 - **Unlink** removes the player link and its trusted publisher record. Installed game files stay in place. The publisher’s separate release history remains available.
@@ -58,6 +58,6 @@ Developers need Windows, PowerShell, a .NET SDK supporting C# 10 and the .NET Fr
 
 The script uses the installed compiler and framework assemblies. It produces `out\ModLink.exe`, `out\ModLink-portable.zip`, the test runner and rendered UI previews. The ZIP contains only the executable. No external package restore is required.
 
-The six suites cover policy and signing, launcher metadata and Modrinth matching, transactional updates, simulated GitHub HTTP, cross-launcher releases and desktop interaction. They use temporary fixtures under `out`, with no real Minecraft instance, personal account or public upload. The desktop tests also load the built executable’s WPF window without displaying it.
+The seven suites cover policy and signing, launcher metadata and Modrinth matching, transactional updates, simulated GitHub HTTP, cross-launcher releases, grouped assets and desktop interaction. They use temporary fixtures under `out`, with no real Minecraft instance, personal account or public upload. The desktop tests also load the built executable’s WPF window without displaying it. An opt-in [offline rehearsal](docs/MANAGING.md#maintaining-the-application) exercises a real source profile in an isolated copy.
 
 Before a wider release, complete the live checks in [PLAN.md](PLAN.md). The generic build leaves GitHub registration details empty. Local publishing and reading public invites work independently of publisher sign-in.
