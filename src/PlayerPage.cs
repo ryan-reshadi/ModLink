@@ -121,7 +121,7 @@ namespace ModLink
                 Begin("Player",m.Name,"Release "+m.Version+"  ·  "+m.Publisher+"   →   "+p.Name+" ("+p.Launcher+")");
                 if(!Blank(m.Notes))Add(Text(m.Notes,14,White));
                 var summary=plan.Conflicts>0?Format.Count(plan.Conflicts,"conflict")+" to resolve":
-                    plan.Changes==0?"All files match":"Review "+Format.Count(plan.Changes,"change")+"  ·  "+Format.Bytes(plan.Downloads.Sum(f=>f.Size))+" to prepare";
+                    plan.Changes==0?"All files match":"Review "+Format.Count(plan.Changes,"change")+"  ·  "+Format.Bytes(AssetBlocks.TransferSize(m,plan.Downloads))+" to prepare";
                 Add(Text(summary,18,plan.Conflicts==0?Mint:Gold,true));
                 Add(Lines(plan.Lines,155));
                 if(plan.Conflicts>0)

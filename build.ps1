@@ -27,7 +27,7 @@ function Invoke-ModLinkCompiler([string[]]$FilesToBuild,[string[]]$Settings) {
 }
 $src = @(Get-ChildItem -Path src -Recurse -Filter '*.cs' -File | ForEach-Object FullName)
 if ($CoreOnly) {
-    $src = @('src/Contracts.cs','src/Policy.cs','src/Signing.cs','src/Publisher.cs') | Where-Object { Test-Path -LiteralPath $_ }
+    $src = @('src/Contracts.cs','src/Policy.cs','src/Signing.cs','src/Publisher.cs','src/AssetBlocks.cs') | Where-Object { Test-Path -LiteralPath $_ }
     Invoke-ModLinkCompiler $src @('/target:library','/out:out/Core.dll')
     return
 }

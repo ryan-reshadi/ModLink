@@ -20,6 +20,7 @@ namespace ModLink
                 SyncTests.Run(Folder("sync"));
                 GitHubTests.Run(Folder("github"));
                 IntegrationTests.Run(Folder("release"));
+                AssetBlockTests.Run(Folder("blocks"));
                 DesktopTests.Run(Folder("desktop"));
                 Console.WriteLine("All suites passed.");
                 return 0;

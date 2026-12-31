@@ -91,7 +91,7 @@ namespace ModLink
 
         public static void Validate(Manifest m)
         {
-            if (m == null || m.Format!=1 || !ValidId(m.PackId) || m.Version < 1 ||
+            if (m == null || (m.Format!=1 && m.Format!=2) || !ValidId(m.PackId) || m.Version < 1 ||
                 new[] {m.Name, m.Publisher, m.Minecraft, m.Loader, m.LoaderVersion}.Any(s =>
                     string.IsNullOrWhiteSpace(s) || s.Length>100 || s.Any(char.IsControl) || s != s.Trim()) ||
                 (m.Notes??"").Length > 2000 || m.Files==null || m.Files.Count==0 || m.Files.Count>8000)
@@ -114,6 +114,7 @@ namespace ModLink
             foreach (var path in paths)
                 for (int i=path.IndexOf('/'); i>=0; i=path.IndexOf('/',i+1))
                     if (paths.Contains(path.Substring(0,i))) throw new InvalidDataException("File and folder paths collide.");
+            AssetBlocks.Validate(m);
         }
     }
 }

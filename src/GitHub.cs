@@ -438,8 +438,7 @@ namespace ModLink
             if (manifest == null || !Json.Encode(manifest).SequenceEqual(Json.Encode(release.Manifest)))
                 throw new InvalidDataException("The selected release changed. Review it again.");
             var pack = release.Manifest;
-            var assets = pack.Files.Where(f => f.Source == "asset").GroupBy(f => f.Sha256)
-                             .Select(g => g.First()).ToList();
+            var assets = AssetBlocks.Physical(pack);
             if (assets.Count > 999) throw new InvalidDataException("GitHub supports at most 999 unique shared files plus the manifest in each release.");
             token.ThrowIfCancellationRequested();
             var author = await ActiveSession(token).ConfigureAwait(false);

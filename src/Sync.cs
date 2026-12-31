@@ -321,12 +321,13 @@ namespace ModLink
             {
                 // No live file moves until every download passes both checks.
                 Directory.CreateDirectory(stage);
+                var retrieve=AssetBlocks.Retriever(release.Manifest,plan.Downloads,fetch,i=>Slot(stage,i,".new"));
                 for (int i = 0; i < plan.Downloads.Count; i++)
                 {
                     var file = plan.Downloads[i];
                     log?.Invoke("Preparing " + file.Path);
                     var dest = Slot(stage, i, ".new");
-                    fetch(Copy(file, file.Path), dest);
+                    retrieve(i);
                     Policy.RejectLinks(dest);
                     using (var stream = new FileStream(dest, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
                     {

@@ -132,12 +132,13 @@ namespace ModLink
             Directory.CreateDirectory(temp);
             try
             {
+                var grouped=AssetBlocks.Compact(manifest,profile,temp,token);
                 foreach(var file in manifest.Files)
                 {
                     token.ThrowIfCancellationRequested();
                     string source=Policy.Destination(profile.Root,file.Path);
                     string check=source;
-                    if (file.Source=="asset")
+                    if (file.Source=="asset" && !grouped.Contains(file.Sha256))
                     {
                         check=Path.Combine(temp,file.AssetName);
                         if (!File.Exists(check)) File.Copy(source,check);

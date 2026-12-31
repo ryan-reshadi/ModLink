@@ -62,6 +62,7 @@ namespace ModLink
         public string Loader { get; set; }
         public string LoaderVersion { get; set; }
         public List<PackFile> Files { get; set; } = new List<PackFile>();
+        public List<AssetBlock> Blocks { get; set; }
     }
 
     public sealed class Release
