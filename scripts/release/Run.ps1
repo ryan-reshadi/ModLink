@@ -12,6 +12,9 @@ param(
 )
 $ErrorActionPreference='Stop'
 $ProgressPreference='SilentlyContinue'
+# Git can forward a PowerShell 7 module path into powershell.exe. Resolve
+# Get-FileHash and Expand-Archive from Windows PowerShell for the entire job.
+$env:PSModulePath=[IO.Path]::Combine($PSHOME,'Modules')
 $env:GIT_NO_REPLACE_OBJECTS='1'
 $env:GIT_TERMINAL_PROMPT='0'
 $env:GCM_INTERACTIVE='never'

@@ -61,6 +61,9 @@ $key=[CngKey]::Import([Convert]::FromBase64String([IO.File]::ReadAllText('FIXTUR
     Save-TestFile 'scripts\release\GitHub.ps1' @'
 function Connect-ModLinkRelease {}
 function Invoke-ModLinkApi($Path) {
+    if ($env:PSModulePath -cne [IO.Path]::Combine($PSHOME,'Modules')) {
+        throw 'The release worker inherited module paths from the pushing shell.'
+    }
     if ($Path -cne '/commits/main') { throw 'Unexpected GitHub lookup in test' }
     return @{sha=(git --git-dir=../fake.git rev-parse refs/heads/main)}
 }
