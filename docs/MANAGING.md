@@ -60,12 +60,41 @@ Keep the original Windows account and its protected publisher key. Copying the e
 
 From the project root, run `.\build.ps1 -Test -Package` for a development build with app updates disabled. Use `-Official` only to build a client that follows the official ModLink releases. Keep the test runner, signing keys, local reports, account data and live profile folders private.
 
-### Keeping the app download link working
+### Publishing an app update
 
-1. Bump the three versions in `src/AssemblyInfo.cs` together. For example, use `0.3.1.0` for the assembly and file versions and `0.3.1` for the product version. The visible label follows the assembly version.
-2. On the original Windows release account and machine, run `.\build.ps1 -SignUpdate` from the source you plan to tag. It builds, tests, packages, signs the version and both file hashes, then verifies the signed download locally. Publish only if all steps succeed. Preserve the exact ZIP bytes.
-3. Create a draft in the **ModLink** repository at the tested commit. Use the exact corresponding tag, e.g. `v0.3.1`. Upload both `out\ModLink-portable.zip` and `out\ModLink-update.json` as separate assets. Keep the ZIP filename unchanged for the [permanent download](https://github.com/ryan-reshadi/ModLink/releases/latest/download/ModLink-portable.zip). Keep the signature file outside the ZIP.
-4. Publish as **Latest**. GitHub excludes prereleases from the [latest release link](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases). Run `.\out\Tests.exe --verify-published-update` to fetch the public assets anonymously and verify them against your build. If a fix is needed, publish a higher version.
+On the configured Windows release checkout, commit your reviewed app changes. When you're ready to ship, run this from the project root on `main`.
+
+```powershell
+.\scripts\Set-AppVersion.ps1 patch
+git add -- src/AssemblyInfo.cs
+git commit -m "Bump ModLink patch version"
+git push origin main
+```
+
+The version command updates all three version fields. It also accepts `minor`, `major` or an explicit higher version like `0.4.0`. Add `-WhatIf` to preview the change. You can include the version change in the same commit as the feature.
+
+The checkout's pre-push hook starts a short-lived Windows worker when the outgoing version increases. It waits for Git to record a successful push and checks the exact main commit on GitHub. It exports that commit to a temporary directory, builds it, runs the tests and signs the update. It creates a draft, verifies the two uploaded hashes and rechecks main before making the release **Latest**. It then tests the anonymous download against the build. The [permanent download](https://github.com/ryan-reshadi/ModLink/releases/latest/download/ModLink-portable.zip) and existing update clients follow that release.
+
+**The push can finish before the release.** Keep this machine awake and stay on the pushed main commit until the status says “Published and verified”. You can keep editing locally. Check with `.\scripts\AppReleases.ps1` or read `.git\modlink-release\last.log`. An ordinary code push, a branch or tag push, a fetch and a modpack release do not trigger an app release.
+
+### Release machine setup and recovery
+
+This automation runs on the original Windows release machine under the user who holds the signing key. It uses Git for Windows, Windows PowerShell 5.1, the normal build prerequisites and the Git Credential Manager account with write access to the app repository. Keep the standard origin tracking refs, reflog and HTTPS remote. Only use the hook for trusted code you have reviewed. The pushed source and tests run with the release user's permissions.
+
+| Command | Effect |
+| --- | --- |
+| `.\scripts\AppReleases.ps1 -Enable` | Install or refresh this checkout's private hook and worker copies on main. Run once per checkout and after changing the release scripts. A conflicting hook is preserved. |
+| `.\scripts\AppReleases.ps1 -Check` | Confirm the GitHub repository, access, main commit and current version without publishing. |
+| `.\scripts\AppReleases.ps1 -Retry` | Release the current local main commit if it matches GitHub main and has a higher version. Reuse matching draft uploads. |
+| `.\scripts\AppReleases.ps1 -Disable` | Stop queueing future app releases in this checkout. |
+
+Pushes made on GitHub, on other machines, or by clients that skip Git hooks need a manual retry on the configured machine. Review and fast-forward local main first. If an upload failed, retry the same commit. An unrelated draft, changed asset, occupied tag or moved main stops publication. Inspect the [releases page](https://github.com/ryan-reshadi/ModLink/releases) before resolving conflicts. If publication succeeded but verification failed, check the public download before attempting a fix. Use a new higher version for a corrected public release.
+
+To test the automation without publishing, run `.\tests\Set-AppVersion.Tests.ps1`, `.\tests\ReleaseApi.Tests.ps1` and `.\tests\ReleaseHook.Tests.ps1`. The last test uses disposable local Git repositories, an ephemeral key and a simulated GitHub API.
+
+### Manual fallback
+
+From the reviewed release commit, run `.\build.ps1 -SignUpdate`. Create a draft for the exact commit with tag `vX.Y.Z` matching the product version. Attach `out\ModLink-portable.zip` and `out\ModLink-update.json` unchanged as separate assets. Publish as **Latest** and run `.\out\Tests.exe --verify-published-update`. GitHub excludes prereleases from the [latest release link](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases).
 
 ### App signing and recovery
 
