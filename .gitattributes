@@ -1,2 +1,6 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+# Keep embedded UI bytes and compiler inputs stable across Git clients.
+*.xaml text eol=lf
+*.cs text eol=lf
+*.ps1 text eol=lf
