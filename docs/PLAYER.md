@@ -1,6 +1,12 @@
 # Playing a pack with ModLink
 
-ModLink updates one Minecraft Java profile that you choose. Your launcher keeps your account, installed game, loader and Play button. ModLink checks for updates only when you ask. It has no background service and does not install other packs.
+ModLink updates one Minecraft Java profile that you choose. Your launcher keeps your account, installed game, loader and Play button. ModLink checks for pack updates only when you ask. It has no background service and does not install other packs.
+
+## Updating the app
+
+If you have version 0.2.0, close it and replace `ModLink.exe` once with the copy from the [latest ZIP](https://github.com/ryan-reshadi/ModLink/releases/latest/download/ModLink-portable.zip). Extract it into a writable local folder before launching. Keep your shortcut and profile links.
+
+From 0.3.0 onward, official builds check for a signed application update whenever you launch ModLink. Keep using the app while it checks. If it installs an update, the new version runs the next time you open it. You can still use local features offline. In **Settings**, turn off **Automatically update ModLink on launch** to opt out or choose **Check and install** to retry. If an update stays paused, close other copies and check that you can write to the folder.
 
 ![Play / Update with the example invite](images/player.png)
 

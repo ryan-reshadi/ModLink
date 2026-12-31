@@ -1,6 +1,6 @@
 # ModLink
 
-**Windows preview 0.2** · Publish a Minecraft Java pack from an existing profile, then install or update it in a friend’s preferred launcher.
+**Windows preview 0.3** · Publish a Minecraft Java pack from an existing profile, then install or update it in a friend’s preferred launcher.
 
 **[Download ModLink for Windows](https://github.com/ryan-reshadi/ModLink/releases/latest/download/ModLink-portable.zip)** · [Release notes and checksums](https://github.com/ryan-reshadi/ModLink/releases/latest)
 
@@ -10,9 +10,11 @@ Players start with the [player guide](docs/PLAYER.md). The [pack management guid
 
 ## Start here
 
-Download `ModLink-portable.zip`, choose **Extract All** and run `ModLink.exe` from a folder you want to keep. You can create a desktop shortcut in **Settings**. For an app update, close ModLink and replace the executable in the same folder. Players can use public invites without signing in to GitHub.
+Download `ModLink-portable.zip`, choose **Extract All** and run `ModLink.exe` from a writable local folder you want to keep. You can create a desktop shortcut in **Settings**. Players can use public invites without signing in to GitHub.
 
-ModLink requires Windows with .NET Framework 4.8. The executable is unsigned. Use a build from someone you trust. It runs with normal user permissions and needs write access to the selected game folder and your local app data.
+**Upgrading from 0.2.0?** Close ModLink and replace the executable once with the latest download. Keep your local app data. Starting with 0.3.0, official builds check GitHub on launch, verify signed updates and install them for the next time you open the app. **Settings** lets you turn automatic updates off or choose **Check and install**. Modpacks still update only when requested.
+
+ModLink requires Windows with .NET Framework 4.8. The executable has no Windows Authenticode signature. Use a build from someone you trust. It runs with normal user permissions and needs write access to the selected game folder and your local app data.
 
 For a first trial, use disposable profiles. Automated checks cover generated CurseForge, Prism Launcher and Modrinth fixtures. A live test verified GitHub sign-in, publication of a signed mod list and anonymous download. Native launcher imports and handoffs still need validation.
 
@@ -64,6 +66,8 @@ Developers need Windows, PowerShell, a .NET SDK supporting C# 10 and the .NET Fr
 
 The script uses the installed compiler and framework assemblies. It produces `out\ModLink.exe`, `out\ModLink-portable.zip`, the test runner and rendered UI previews. The ZIP contains only the executable. No external package restore is required.
 
-The seven suites cover policy and signing, launcher metadata and Modrinth matching, transactional updates, simulated GitHub HTTP, cross-launcher releases, grouped assets and desktop interaction. They use temporary fixtures under `out`, with no real Minecraft instance, personal account or public upload. The desktop tests also load the built executable’s WPF window without displaying it. An opt-in [offline rehearsal](docs/MANAGING.md#maintaining-the-application) exercises a real source profile in an isolated copy.
+The nine suites cover policy and signing, launcher metadata and Modrinth matching, transactional pack updates, simulated GitHub HTTP, cross-launcher releases, grouped assets, the app update feed, executable replacement and desktop interaction. They use temporary fixtures under `out`, with no real Minecraft instance, personal account or public upload. The desktop tests also load the built executable’s WPF window without displaying it. An opt-in [offline rehearsal](docs/MANAGING.md#testing-a-profile-locally) exercises a real source profile in an isolated copy.
+
+Development builds leave self-updating off so a fork keeps its own changes. Use `-Official` to reproduce the release binary with the pinned update key. See [maintaining the application](docs/MANAGING.md#maintaining-the-application) for the signed release process.
 
 Before a wider release, complete the live checks in [PLAN.md](PLAN.md). The build includes the public registration for the ModLink GitHub App. Pass both public registration values to `build.ps1` to use a different app. Local publishing and reading public invites work independently of publisher sign-in. The player guide is in [docs/PLAYER.md](docs/PLAYER.md).

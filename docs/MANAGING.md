@@ -11,7 +11,7 @@ The same portable Windows application has two roles. The publisher prepares rele
 | Local release folder or separate public GitHub repository per pack | Signed `pack.json`, selected bundled assets, version and mod references | Players |
 | `%LOCALAPPDATA%\ModLink` | Selected profiles, trusted publisher keys, release selections and protected publisher credentials | Only that Windows user |
 
-A code push updates the application source. It has no effect on any player profile. A **pack release** changes the files that players can review and install. Players only need a new copy of the app when the application itself changes.
+A code push updates the application source. A **pack release** changes the files that players can review and install. A **signed app release** updates the program itself. All three have separate workflows.
 
 ## First release
 
@@ -58,15 +58,20 @@ A code push updates the application source. It has no effect on any player profi
 
 Keep the original Windows account and its protected publisher key. Copying the executable to a new computer does not migrate the publisher identity. Avoid deleting the local data directory during an upgrade.
 
-From the project root, run `.\build.ps1 -Test -Package`. Share only `out\ModLink-portable.zip` as the app. Keep the test runner, generated keys, local reports, account data and live profile folders private.
+From the project root, run `.\build.ps1 -Test -Package` for a development build with app updates disabled. Use `-Official` only to build a client that follows the official ModLink releases. Keep the test runner, signing keys, local reports, account data and live profile folders private.
 
 ### Keeping the app download link working
 
-1. For a new app version, update the Windows version in `src/AssemblyInfo.cs` and the preview label in `src/Main.xaml`. Build and test the exact commit you plan to tag.
-2. Create a draft in the **ModLink** repository with a new tag such as `v0.2.1`. Attach **ModLink-portable.zip** with that exact spelling. Include the SHA-256 from `Get-FileHash .\out\ModLink-portable.zip` in the notes.
-3. Publish as **Latest**. GitHub excludes prereleases from the [latest release link](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases). Check the [public ZIP](https://github.com/ryan-reshadi/ModLink/releases/latest/download/ModLink-portable.zip) while signed out and compare its hash to the local build. Friends can reuse that URL each time.
+1. Bump the three versions in `src/AssemblyInfo.cs` together. For example, use `0.3.1.0` for the assembly and file versions and `0.3.1` for the product version. The visible label follows the assembly version.
+2. On the original Windows release account and machine, run `.\build.ps1 -SignUpdate` from the source you plan to tag. It builds, tests, packages, signs the version and both file hashes, then verifies the signed download locally. Publish only if all steps succeed. Preserve the exact ZIP bytes.
+3. Create a draft in the **ModLink** repository at the tested commit. Use the exact corresponding tag, e.g. `v0.3.1`. Upload both `out\ModLink-portable.zip` and `out\ModLink-update.json` as separate assets. Keep the ZIP filename unchanged for the [permanent download](https://github.com/ryan-reshadi/ModLink/releases/latest/download/ModLink-portable.zip). Keep the signature file outside the ZIP.
+4. Publish as **Latest**. GitHub excludes prereleases from the [latest release link](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases). Run `.\out\Tests.exe --verify-published-update` to fetch the public assets anonymously and verify them against your build. If a fix is needed, publish a higher version.
 
-Pack updates continue to use each pack's own repository and invite. Players only need to replace the application when upgrading ModLink itself.
+### App signing and recovery
+
+Only the release maintainer needs the Windows user key `ModLink.AppUpdates.v1`. It lives in the Windows software key store and is non-exportable. The repository contains its public verification key in `src/UpdateKey.txt`. The GitHub App and pack signing keys cannot authorize app updates. Losing the release account or its key would require a new trusted download for players. The initialization script is for first setup only and refuses to silently replace an existing public key.
+
+Official builds check GitHub anonymously once per launch. A newer signed version triggers a download from its specific tag. ModLink checks the archive and executable hashes and the app identity before replacing its own file. It keeps a temporary sibling backup and receipt until the new version opens successfully. If Windows blocks a replacement, close other copies, check the folder permissions and retry from **Settings**. To recover manually, extract the latest official ZIP into a fresh writable folder. Keep the local app data and update the shortcut path if needed.
 
 ### Testing a profile locally
 

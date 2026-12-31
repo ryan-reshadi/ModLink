@@ -2,7 +2,7 @@
 
 ModLink is a small Windows companion for sharing Minecraft Java packs between friends. A creator publishes from an existing instance. A player chooses a compatible instance in their preferred launcher and updates it in place. Each launcher keeps its own accounts, installation and Play button.
 
-**Preview 0.2** implements the publisher and updater. See the [quick start](README.md), [management guide](docs/MANAGING.md) and [GitHub setup](docs/GITHUB.md).
+**Preview 0.3** implements the pack publisher, pack updater and signed application updates. See the [quick start](README.md), [management guide](docs/MANAGING.md) and [GitHub setup](docs/GITHUB.md).
 
 ## Product decisions
 
@@ -18,7 +18,13 @@ ModLink is a small Windows companion for sharing Minecraft Java packs between fr
 2. Select an existing compatible profile. For a first install, use the optional CurseForge ZIP of exact mod references or create an empty custom profile with the matching game and loader in the launcher. Verify and populate that profile from the same signed release.
 3. Match files by content. Reuse matching mods even when filenames differ. Review additions, replacements, removals, missing downloads and conflicts. Require consent before adopting an existing file. Leave unknown files alone. Offer guided manual downloads when an author restricts access.
 4. Update only the selected, installed profile with Minecraft closed. Verify downloads in staging, keep a journal and temporary backups of changed files, then commit the new local record. Recover from a failed or interrupted commit. Clean temporary data and avoid retaining full copies of packs.
-5. Offer launch through supported launcher commands or open the launcher for the player to press Play. Check for updates only on request. Repair missing managed files, flag local edits, and let players unlink without removing installed files.
+5. Offer launch through supported launcher commands or open the launcher for the player to press Play. Check for pack updates only on request. Repair missing managed files, flag local edits, and let players unlink without removing installed files.
+
+## App updates
+
+- Official builds check the latest ModLink release once when the window opens. The user can disable this in Settings. Keep checks anonymous, independent of pack credentials, and safe to skip when offline.
+- Verify the signed version and hashes with the embedded app key, then request the exact release ZIP. Reject downgrades, invalid signatures, redirects to unrelated hosts and unexpected files. Only the application can update its own executable.
+- Replace the executable in its current folder. Let the existing session finish and retire the matching backup after a successful launch. No scheduled task, service, forced restart or administrator access is needed.
 
 ## Publisher workflow
 
@@ -49,7 +55,7 @@ ModLink is a small Windows companion for sharing Minecraft Java packs between fr
 
 ## Preview verification
 
-The local build passed all seven suites with 713 checks, including assertions repeated for each simulated HTTP request. The cross-launcher scenario published two signed releases from a synthetic CurseForge profile, updated a Prism profile and installed the latest release directly into an unused Modrinth profile. Only two changed files were fetched for the second release. The player's settings, world, extra mod and CraftedCore cache survived. The packaging check also verified the archived executable against the build.
+The local build passed all nine suites with 790 checks, including assertions repeated for each simulated HTTP request. The cross-launcher scenario published two signed releases from a synthetic CurseForge profile, updated a Prism profile and installed the latest release directly into an unused Modrinth profile. Only two changed files were fetched for the second release. The player's settings, world, extra mod and CraftedCore cache survived. The packaging check also verified the archived executable against the build.
 
 A separate opt-in rehearsal verified an existing launcher profile offline. The app scanned the profile read-only, signed two releases from a temporary snapshot and updated a disposable player folder. Reports, generated import ZIPs and all source content remain outside version control.
 
@@ -60,7 +66,8 @@ A separate opt-in rehearsal verified an existing launcher profile offline. The a
 - [ ] Verify automatic repository creation, token refresh, a second live release and bundled asset delivery with an independent publisher on a disposable pack.
 - [ ] Try native creation of empty profiles in each launcher, then test in-place updates, restricted downloads, offline behavior and Play on disposable installations.
 - [ ] Confirm real Modrinth source matching and current launcher metadata formats. Test recovery after a process interruption on a separate Windows account.
-- [ ] Check keyboard-only use and display scaling on another machine. Decide how to sign the Windows executable for public distribution. The current release signs pack manifests only.
+- [x] Verify app release signatures and hashes, reject malformed updates, exercise cancel and opt-out, and replace a running disposable Windows executable while retaining its backup until exit.
+- [ ] Check keyboard-only use and display scaling on another machine. Evaluate Windows Authenticode signing. The current release uses separate signatures for pack manifests and app update metadata.
 
 ## Integration references
 
