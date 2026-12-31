@@ -101,7 +101,9 @@ namespace ModLink
                 m.Files.Count(f=>f.Source=="modrinth")+" Modrinth  ·  "+manual+" manual",15,Mint,true));
             if(!Blank(m.Notes))Add(Text(m.Notes));
             Add(Lines(lines.OrderBy(s=>s.StartsWith("Keep")),176));
-            if(manual>0)Add(Text("Players missing a manual file must get the exact version from its author. Try Match on Modrinth before publishing.",13,Gold));
+            int imported=CurseForgeImport.Count(m);
+            if(imported>0)Add(Text("The first-install CurseForge ZIP will reference "+Format.Count(imported,"mod")+". Players with matching files can reuse them.",13,Mint));
+            if(manual>0)Add(Text("For remaining manual files, players need the exact version from its author. You can also try Match on Modrinth.",13,Gold));
             var permission=Add(new CheckBox{Content=new TextBlock{Text="I reviewed the file list and removals. I have permission to share all bundled content and checked it for private information.",TextWrapping=TextWrapping.Wrap}});
             void Check()
             {
@@ -159,6 +161,7 @@ namespace ModLink
             Add(Box(Text("Publisher key",16,White,true),Text(fingerprint,13),
                 Text("Players can compare this fingerprint with you before accepting their first install.",13),
                 Row(Btn("Copy fingerprint",()=>{Clipboard.SetText(fingerprint);Status("Copied.");}))));
+            OfferCurseForge(m);
             Add(Text("Your selections were saved. Review new mods and confirm any permission to bundle JAR or ZIP files again before each release.",13));
         }
 

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
 using System.Security.Cryptography;
 using System.Text;
@@ -27,15 +28,25 @@ namespace ModLink
         public string Url { get; set; }
         public bool Suggested { get; set; }
         public long Size { get; set; }
+        public string MatchedHash { get; set; }
+        public CurseReference CurseForge { get; set; }
     }
 
+    public sealed class CurseReference
+    {
+        public int Project { get; set; }
+        public int File { get; set; }
+    }
+
+    [DataContract]
     public sealed class PackFile
     {
-        public string Path { get; set; }
-        public long Size { get; set; }
-        public string Sha256 { get; set; }
-        public string Source { get; set; }
-        public string Url { get; set; }
+        [DataMember] public string Path { get; set; }
+        [DataMember] public long Size { get; set; }
+        [DataMember] public string Sha256 { get; set; }
+        [DataMember] public string Source { get; set; }
+        [DataMember] public string Url { get; set; }
+        [DataMember(EmitDefaultValue=false)] public CurseReference CurseForge { get; set; }
         public string AssetName => "file-" + Sha256 + ".bin";
     }
 

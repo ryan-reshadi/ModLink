@@ -102,6 +102,11 @@ namespace ModLink
             {
                 if (f==null) throw new InvalidDataException("Missing file details.");
                 CheckPath(f.Path);
+                if (f.CurseForge!=null && (f.CurseForge.Project<=0 || f.CurseForge.File<=0 ||
+                    !f.Path.StartsWith("mods/",StringComparison.OrdinalIgnoreCase) || f.Source=="asset" ||
+                    (f.Source=="manual" && (!Regex.IsMatch(f.Url??"", @"\Ahttps://www\.curseforge\.com/minecraft/mc-mods/[a-zA-Z0-9_-]+/files/[0-9]+\z") ||
+                    !f.Url.EndsWith("/"+f.CurseForge.File.ToString(System.Globalization.CultureInfo.InvariantCulture),StringComparison.Ordinal)))))
+                    throw new InvalidDataException("Invalid CurseForge reference for "+f.Path);
                 if (!paths.Add(f.Path) || f.Size<0 || f.Size>MaxFile || (total += f.Size)>MaxTotal ||
                     !Regex.IsMatch(f.Sha256??"", @"\A[0-9a-f]{64}\z") || !ValidUrl(f.Source,f.Url))
                     throw new InvalidDataException("Duplicate path, unsafe source, invalid hash or size limit exceeded: " + f.Path);

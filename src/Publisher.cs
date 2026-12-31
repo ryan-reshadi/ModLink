@@ -84,13 +84,16 @@ namespace ModLink
                 if (size!=row.File.Size || size>Policy.MaxFile)
                     throw new IOException("File changed since scanning or exceeds 512 MiB. Rescan " + row.Path);
                 string digest=Files.Hash(path),url=row.File.Url;
+                if(row.File.MatchedHash!=null && row.File.MatchedHash!=digest)
+                    throw new IOException("This file changed after source matching. Rescan "+row.Path);
                 if(!row.Bundle && !Policy.ValidUrl("modrinth",url) && prior!=null && prior.TryGetValue(row.Path,out var old)
                     && old.Sha256==digest && old.Source=="modrinth" && Policy.ValidUrl("modrinth",old.Url))
                     url=old.Url;
                 var source = row.Bundle ? "asset" : Policy.ValidUrl("modrinth",url) ? "modrinth" : "manual";
                 manifest.Files.Add(new PackFile {
                     Path=row.Path, Size=size, Sha256=digest, Source=source,
-                    Url=row.Bundle || !Policy.ValidUrl(source,url) ? "" : url
+                    Url=row.Bundle || !Policy.ValidUrl(source,url) ? "" : url,
+                    CurseForge=!row.Bundle && row.File.MatchedHash==digest ? row.File.CurseForge : null
                 });
             }
             Policy.Validate(manifest);

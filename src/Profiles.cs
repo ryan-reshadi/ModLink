@@ -339,6 +339,7 @@ namespace ModLink
         sealed class Sources
         {
             readonly Dictionary<string, string> urls = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            readonly Dictionary<string, CurseReference> imports = new Dictionary<string, CurseReference>(StringComparer.OrdinalIgnoreCase);
             readonly HashSet<int> widths = new HashSet<int>();
 
             void Add(string digest, string url)
@@ -350,15 +351,22 @@ namespace ModLink
                 widths.Add(digest.Length);
             }
 
-            public string Resolve(string path)
+            public void Resolve(string path, Candidate candidate)
             {
                 foreach (var width in widths)
                 {
                     using (HashAlgorithm hash = width == 40 ? SHA1.Create() : SHA512.Create())
                     using (var stream = File.OpenRead(path))
-                        if (urls.TryGetValue(Files.Hex(hash.ComputeHash(stream)), out var url)) return url;
+                    {
+                        if (!urls.TryGetValue(Files.Hex(hash.ComputeHash(stream)), out var url)) continue;
+                        stream.Position=0;
+                        using var sha=SHA256.Create();
+                        candidate.MatchedHash=Files.Hex(sha.ComputeHash(stream));
+                        candidate.Url=url;
+                        if(imports.TryGetValue(url,out var reference)) candidate.CurseForge=reference;
+                        return;
+                    }
                 }
-                return "";
             }
 
             public void CurseForge(string root)
@@ -372,6 +380,16 @@ namespace ModLink
                     if (!match.Success || !long.TryParse(Text(file, "id"), out long id) || id <= 0) continue;
                     var page = "https://www.curseforge.com/minecraft/" + match.Groups[1].Value + "/files/" + id;
                     foreach (var hash in Items(file, "hashes")) Add(Text(hash, "value"), page);
+                    // The launcher can install a verified project/file pair itself. Omit stale,
+                    // non-mod, disabled or export-restricted entries from the import ZIP.
+                    if (id<=int.MaxValue && int.TryParse(Text(mod,"addonID"),out int project) && project>0
+                        && int.TryParse(Text(file,"projectId"),out int source) && project==source
+                        && Text(mod,"gameID")=="432" && Text(mod,"categoryClassID")=="6"
+                        && Yes(Text(mod,"isEnabled")) && Yes(Text(file,"isAvailable"))
+                        && !Yes(Text(mod,"isModified")) && !Yes(Text(mod,"isFuzzyMatch"))
+                        && !Yes(Text(mod,"isWorkingCopy")) && !Yes(Text(file,"isEarlyAccessContent"))
+                        && Text(mod,"exportDisabledReason")=="0" && Text(file,"restrictProjectFileAccess")=="0")
+                        imports[page]=new CurseReference{Project=project,File=(int)id};
                 }
             }
 
@@ -483,8 +501,9 @@ namespace ModLink
                         string checkedPath = Policy.Destination(root, relative);
                         long size = new FileInfo(checkedPath).Length;
                         if (size > Policy.MaxFile) throw new InvalidDataException("Oversized candidate: " + relative);
-                        files.Add(new Candidate { Path = relative, Size = size, Suggested = mod,
-                            Url = mod ? hints.Resolve(checkedPath) : "" });
+                        var candidate=new Candidate { Path = relative, Size = size, Suggested = mod, Url = "" };
+                        if(mod) hints.Resolve(checkedPath,candidate);
+                        files.Add(candidate);
                     }
                 }
             }

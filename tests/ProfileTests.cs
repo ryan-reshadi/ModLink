@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
@@ -69,6 +70,35 @@ namespace ModLink
             Check(scan.Count == 3 && scan[0].Path == "mods/sample.jar" && scan.Count(f => f.Suggested) == 1,
                 "only active mods and allowed content with opt-in configs");
             Check(scan[0].Url == "https://www.curseforge.com/minecraft/mc-mods/my-demo/files/123", "manual official page only");
+            Check(scan[0].CurseForge==null,"incomplete project metadata never produces a launcher reference");
+            var exact=meta.Replace("\"allowModDistribution\":false", "\"allowModDistribution\":false,\"addonID\":42,\"categoryClassID\":6,\"gameID\":432,\"isEnabled\":true,\"exportDisabledReason\":0")
+                .Replace("\"id\":123", "\"id\":123,\"projectId\":42,\"isAvailable\":true,\"restrictProjectFileAccess\":0");
+            Put(folder, "minecraftinstance.json",exact);
+            var rows=Publisher.Restore(Profiles.Inventory(cf),null);
+            Manifest Make()=>Publisher.Prepare(cf,"demo-pack","Demo","Author",1,"",rows,CancellationToken.None);
+            var pack=Signing.Verify(Signing.Sign(root,Make())).Manifest;
+            Check(CurseForgeImport.Count(pack)==1 && pack.Files[0].Source=="manual","signed import reference, no mirroring");
+            using(var zip=new ZipArchive(new MemoryStream(CurseForgeImport.Create(pack)),ZipArchiveMode.Read))
+            {
+                Check(zip.Entries.Count==2 && zip.GetEntry("overrides/").Length==0,"empty overrides and manifest only");
+                using var reader=new StreamReader(zip.GetEntry("manifest.json").Open());
+                string serialized=reader.ReadToEnd();
+                dynamic manifest=new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(serialized);
+                Check(manifest["minecraft"]["modLoaders"][0]["id"]=="forge-47.4.0" && manifest["files"][0]["fileID"]==123
+                    && manifest["files"][0]["projectID"]==42 && manifest["files"][0]["required"]==true, "import pins exact IDs and loader");
+                Check(!serialized.Contains("http") && !serialized.Contains(".jar") && !serialized.Contains("guid") && !serialized.Contains("sample"), "no private or direct sources");
+            }
+            var target=Path.Combine(root,"import.zip");
+            CurseForgeImport.Save(pack,target);
+            Reject<IOException>(()=>CurseForgeImport.Save(pack,target),"preserve existing ZIP");
+            pack.Files[0].CurseForge.File++;
+            Reject<InvalidDataException>(()=>CurseForgeImport.Create(pack),"mismatched source ID");
+            Put(folder, "minecraftinstance.json",exact.Replace("\"exportDisabledReason\":0","\"exportDisabledReason\":1"));
+            Check(Profiles.Inventory(cf)[0].CurseForge==null,"honor export restrictions");
+            Put(folder, "minecraftinstance.json",exact.Replace("\"projectId\":42","\"projectId\":44"));
+            Check(Profiles.Inventory(cf)[0].CurseForge==null,"stale project ID blocked");
+            Put(folder, "mods/sample.jar", "SYNTHETIC MOD");
+            Reject<IOException>(()=>Make(),"same-length changes invalidate scanned source");
             Put(folder, "mods/sample.jar", "modified locally");
             Check(Profiles.Inventory(cf)[0].Url == "", "ignore stale metadata");
             Put(folder, "minecraftinstance.json", meta.Replace("true", "false"));

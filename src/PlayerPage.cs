@@ -74,6 +74,22 @@ namespace ModLink
             Status(Profiles.Launch(Recheck(p))?"Launcher opened. Select Play if needed.":"Open "+p.Launcher+" and press Play on "+p.Name+".");
         }
 
+        void OfferCurseForge(Manifest m)
+        {
+            int covered=CurseForgeImport.Count(m);
+            if(covered==0)return;
+            int mods=m.Files.Count(f=>f.Path.StartsWith("mods/",StringComparison.OrdinalIgnoreCase));
+            Add(Box(Text("New CurseForge profile  ·  "+covered+" of "+mods+" mods",16,White,true),
+                Text("For a first install, verify the publisher, then import this ZIP in CurseForge. It lists mod IDs only. Before playing, select the new profile in ModLink and check for updates to verify the mods and install the remaining files.",13),
+                Row(Btn("Save CurseForge ZIP",()=>{
+                    var save=new SaveFileDialog{Title="Save first-install references",Filter="CurseForge import (*.zip)|*.zip",
+                        FileName=m.PackId+"-v"+m.Version+"-curseforge.zip",DefaultExt=".zip",AddExtension=true};
+                    if(save.ShowDialog(Window)!=true)return;
+                    CurseForgeImport.Save(m,save.FileName);
+                    Status("ZIP saved. Use it once for a new profile. Keep using ModLink for updates.");
+                }))));
+        }
+
         internal async Task ReviewInvite(string source,CancellationToken token,bool previewOnly=false)
         {
             if(Blank(source))throw new InvalidOperationException("Enter an invite such as creator/my-pack, or choose a local pack.json.");
@@ -94,6 +110,7 @@ namespace ModLink
                     Text("Publisher key  ·  "+release.Fingerprint,12),
                     Text("Use an existing editable profile or create a custom one with these versions in your launcher. Then select its game folder and check for updates."),
                     Row(Btn("Choose profile",AddProfile,true),Btn("Cancel",()=>{pendingInvite=null;Player();}))));
+                OfferCurseForge(m);
                 return;
             }
             var plan=await Task.Run(()=>Sync.Preview(state,p,release),token);

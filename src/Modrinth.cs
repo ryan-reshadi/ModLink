@@ -42,6 +42,12 @@ namespace ModLink
                     throw new InvalidDataException("The selected files exceed the release size limit.");
                 using var hash = SHA512.Create();
                 var key = Files.Hex(hash.ComputeHash(stream));
+                stream.Position=0;
+                using var sha=SHA256.Create();
+                string matched=Files.Hex(sha.ComputeHash(stream));
+                if(mod.MatchedHash!=null && mod.MatchedHash!=matched)
+                    throw new IOException("The mod changed since scanning. Scan the profile again.");
+                mod.MatchedHash=matched;
                 if (!byHash.TryGetValue(key, out var paths)) byHash.Add(key, paths = new List<string>());
                 paths.Add(mod.Path);
             }
