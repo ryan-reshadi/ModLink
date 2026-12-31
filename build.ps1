@@ -42,7 +42,12 @@ if ($CoreOnly) {
     Invoke-ModLinkCompiler $src @('/target:library','/out:out/Core.dll')
     return
 }
-$visuals = @('/resource:src/Main.xaml,ModLink.Main.xaml')
+$visuals = @('/resource:src/Main.xaml,ModLink.Main.xaml','/resource:src/ModLink.ico,ModLink.ico')
+# These identify the public GitHub App. No user credential or client secret ships with ModLink.
+if (!$PSBoundParameters.ContainsKey('GitHubClientId') -and !$PSBoundParameters.ContainsKey('GitHubAppSlug')) {
+    $GitHubClientId='Iv23liapzIsyle9yAg7h'
+    $GitHubAppSlug='modlink-publisher'
+}
 if ($GitHubClientId -or $GitHubAppSlug) {
     if ($GitHubClientId -cnotmatch '\A(?:Iv1\.[0-9a-fA-F]{16}|Iv23[A-Za-z0-9]{16})\z' -or $GitHubAppSlug -notmatch '\A[a-z0-9-]{1,100}\z') {
         throw 'Supply both the public GitHub App client ID (Iv1. or Iv23) and the app slug. Never supply a secret.'
@@ -51,7 +56,7 @@ if ($GitHubClientId -or $GitHubAppSlug) {
     Set-Content -LiteralPath (Join-Path $out 'slug.txt') -Value $GitHubAppSlug -Encoding Ascii
     $visuals += @('/resource:out/client.txt,ModLink.client','/resource:out/slug.txt,ModLink.slug')
 }
-Invoke-ModLinkCompiler $src (@('/target:winexe','/main:ModLink.Program','/out:out/ModLink.exe') + $visuals)
+Invoke-ModLinkCompiler $src (@('/target:winexe','/main:ModLink.Program','/out:out/ModLink.exe','/win32icon:src/ModLink.ico') + $visuals)
 $bytes = (Get-Item -LiteralPath out/ModLink.exe).Length
 Write-Host "Built out\ModLink.exe ($bytes bytes)"
 if ($Test -or $RehearseProfile) {

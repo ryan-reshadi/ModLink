@@ -6,12 +6,12 @@ Local publishing and installation work without a GitHub App. The GitHub option g
 
 1. [Register a GitHub App](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app). Set its homepage to the project's public URL, enable **Device Flow** and turn off webhooks. Choose **Any account** if other creators should be able to install it.
 2. Request **Repository creation** and **Contents** with write access. Leave unrelated permissions off. Repository creation allows the app to access repositories it creates. Contents allows uploading release assets. [Permission guide](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/choosing-permissions-for-a-github-app) · [Release API](https://docs.github.com/en/rest/releases/releases#create-a-release)
-3. Supply the **public client ID** and app slug using the packaging command below. Keep private keys, tokens and client secrets out of the executable, public repository, release files and player instructions.
+3. Use the build's default public values for the ModLink app, or supply your own **public client ID** and app slug using the packaging command below. Keep private keys, tokens and client secrets out of the executable, public repository, release files and player instructions.
 4. Test the authorization and publishing process on a disposable account before announcing support for the integration. No backend, webhook, Git checkout, Actions workflow or client secret is required by ModLink's [device authorization](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app).
 
 ### Package once for all creators
 
-Run this from the ModLink project root with the two public values from your registration. The slug is the name after `github.com/apps/` in the app’s public URL.
+Run this from the ModLink project root with the two public values from your registration. The slug is the name after `github.com/apps/` in the app’s public URL. The default build uses the public values of the registered ModLink app; these arguments override them.
 
 ```powershell
 .\build.ps1 -Test -Package -GitHubClientId '<public-client-id>' -GitHubAppSlug '<app-slug>'
@@ -19,7 +19,7 @@ Run this from the ModLink project root with the two public values from your regi
 
 The resulting `out\ModLink-portable.zip` contains one executable. Publishers can use **Settings → Install GitHub App** and **Sign in** without copying credentials into the app. Each publisher authorizes the app for their own GitHub account. Players reading public releases skip this entirely.
 
-For development, use the two fields in **Settings** or the environment variables `MODLINK_GITHUB_CLIENT_ID` and `MODLINK_GITHUB_APP_SLUG`. Saved fields take precedence over environment variables and packaged defaults. A build without the two arguments omits the registration.
+For development, use the two fields in **Settings** or the environment variables `MODLINK_GITHUB_CLIENT_ID` and `MODLINK_GITHUB_APP_SLUG`. Saved fields take precedence over environment variables and packaged defaults. To build without a registration, pass empty values for both arguments: `.uild.ps1 -Test -Package -GitHubClientId '' -GitHubAppSlug ''`.
 
 ## First publish
 

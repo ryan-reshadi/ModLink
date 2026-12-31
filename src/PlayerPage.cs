@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using Microsoft.Win32;
@@ -23,28 +24,31 @@ namespace ModLink
                 "Link your existing Minecraft profile, or start with a pack invite from a friend.":Details(p));
             if(missing)
             {
-                Add(Box(Text("This profile folder is missing.",17,Gold,true),Text(p.Root),
-                    Text("Update checks are paused. Select its new location or forget the old profile.")));
+                Add(Box(Text("This game folder is missing.",17,Gold,true),Text(p.Root),
+                    Text("Update checks are paused. Add the profile from its new game folder, or forget the old profile. Installed game files stay in place.")));
                 Add(Row(Btn("Add profile",AddProfile,true),Btn("Forget profile",Forget)));
                 return;
             }
             if(p==null)Add(Landscape());
             var invite=Field(InviteTitle,fresh?"":pendingInvite??current?.Invite);
+            invite.Margin=new Thickness(0);
+            AutomationProperties.SetHelpText(invite,"Enter a public pack invite such as lantern-friends/lantern-lake, or browse to the pack.json file in a release folder.");
+            var inviteBox=Placeholder(invite,"For example: lantern-friends/lantern-lake");
             pendingInvite=null;
             var open=Btn("Browse…",()=>{
                 var picker=new OpenFileDialog{Title="Choose the signed release file",Filter="ModLink pack (pack.json)|pack.json|JSON files|*.json"};
                 if(picker.ShowDialog(Window)==true)invite.Text=picker.FileName;
             });
             var path=new DockPanel();
-            DockPanel.SetDock(open,Dock.Right);open.Margin=new Thickness(8,0,0,10);path.Children.Add(open);path.Children.Add(invite);
+            DockPanel.SetDock(open,Dock.Right);open.Margin=new Thickness(8,0,0,10);path.Children.Add(open);path.Children.Add(inviteBox);
             var check=AsyncBtn(p==null?"Preview invite":"Check for updates","Verifying signed release…",
                 async token=>await ReviewInvite(invite.Text.Trim(),token,p==null),true);
             invite.KeyDown+=(_,args)=>{ if(args.Key==System.Windows.Input.Key.Enter)check.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); };
-            Add(Box(Text(InviteTitle,16,White,true),Text("Enter owner/repository for a public pack, or browse to the pack.json in a release folder.",13),
+            Add(Box(Text(InviteTitle,16,White,true),Text("Enter an invite such as lantern-friends/lantern-lake for a public pack, or browse to the pack.json in a release folder.",13),
                 path,Row(check,p==null?Btn("Choose profile",()=>{pendingInvite=invite.Text.Trim();AddProfile();}):Btn("Open launcher",()=>Launch(p)))));
             if(p==null)
             {
-                Add(Text("One copy of your pack",17,White,true));
+                Add(Text("Use your launcher",17,White,true));
                 Add(Text("Use CurseForge, Prism Launcher, Modrinth or a custom game folder. Personal settings, keybinds, worlds and caches stay on your PC."));
                 Add(Row(Btn("Share your own pack",Creator)));
             }
@@ -79,7 +83,7 @@ namespace ModLink
             int covered=CurseForgeImport.Count(m);
             if(covered==0)return;
             int mods=m.Files.Count(f=>f.Path.StartsWith("mods/",StringComparison.OrdinalIgnoreCase));
-            Add(Box(Text("New CurseForge profile  ·  "+covered+" of "+mods+" mods",16,White,true),
+            Add(Box(Text("New CurseForge profile  ·  "+covered+" of "+Format.Count(mods,"mod"),16,White,true),
                 Text("For a first install, verify the publisher, then import this ZIP in CurseForge. It lists mod IDs only. Before playing, select the new profile in ModLink and check for updates to verify the mods and install the remaining files.",13),
                 Row(Btn("Save CurseForge ZIP",()=>{
                     var save=new SaveFileDialog{Title="Save first-install references",Filter="CurseForge import (*.zip)|*.zip",
@@ -92,11 +96,11 @@ namespace ModLink
 
         internal async Task ReviewInvite(string source,CancellationToken token,bool previewOnly=false)
         {
-            if(Blank(source))throw new InvalidOperationException("Enter an invite such as creator/my-pack, or choose a local pack.json.");
+            if(Blank(source))throw new InvalidOperationException("Enter an invite such as lantern-friends/lantern-lake, or choose a local pack.json.");
             Profile p=previewOnly||current==null?null:Recheck(current.Profile);
             bool local=Path.IsPathRooted(source);
             if(local && !System.Text.RegularExpressions.Regex.IsMatch(source,@"^[a-zA-Z]:[\\/]"))
-                throw new InvalidOperationException("Choose a pack.json on a local drive or enter owner/repository.");
+                throw new InvalidOperationException("Choose a pack.json on a local drive, or enter an invite such as lantern-friends/lantern-lake.");
             var release=local ? await Task.Run(()=>Signing.Open(source),token) :
                 Signing.Verify(await git.ReadManifestAsync(source,token));
             token.ThrowIfCancellationRequested();
@@ -123,13 +127,13 @@ namespace ModLink
                 var summary=plan.Conflicts>0?Format.Count(plan.Conflicts,"conflict")+" to resolve":
                     plan.Changes==0?"All files match":"Review "+Format.Count(plan.Changes,"change")+"  ·  "+Format.Bytes(AssetBlocks.TransferSize(m,plan.Downloads))+" to prepare";
                 Add(Text(summary,18,plan.Conflicts==0?Mint:Gold,true));
-                Add(Lines(plan.Lines,155));
+                Add(ReviewList(plan.Review,155,"Changes for this profile"));
                 if(plan.Conflicts>0)
                     Add(Text("Your local edits are protected. Review the listed files in your launcher, then check again. No changes have been made.",14,Gold));
                 var missing=manual.Where(f=>!supplied.ContainsKey(f.Sha256)).ToList();
                 if(missing.Count>0 && plan.Conflicts==0)
                 {
-                    var select=Lines(missing.Select(f=>f.Path),87);select.SelectedIndex=0;
+                    var select=Lines(missing.Select(f=>f.Path),87,"Original files to supply");select.SelectedIndex=0;
                     Add(Box(Text("Supply "+Format.Count(missing.Count,"original file"),16,Gold,true),
                         Text("Choose a file to visit its official page, or locate one or more downloads. Only exact file matches will be used.",13),
                         select,Row(Btn("Open selected page",()=>{
@@ -143,7 +147,7 @@ namespace ModLink
                             var paths=picker.FileNames;
                             var matches=await Task.Run(()=>PlayerFiles.Match(paths,missing,ct),ct);
                             foreach(var pair in matches)supplied[pair.Key]=pair.Value;
-                            ShowPlan();Status(Format.Count(matches.Count,"matching file")+" selected.",matches.Count==0);
+                            ShowPlan();Status(matches.Count==0?"No matching files found. Use the exact original from each author.":Format.Count(matches.Count,"matching file")+" selected.",matches.Count==0);
                         }))));
                 }
                 Add(Text("Publisher key  ·  "+release.Fingerprint,12));
@@ -151,7 +155,9 @@ namespace ModLink
                 if(plan.Conflicts==0 && plan.Changes==0) actions.Children.Insert(0,Btn("Open launcher",()=>Launch(p),true));
                 if(plan.Conflicts==0 && plan.Changes>0 && missing.Count==0)
                 {
-                    var trust=Add(new CheckBox{Content=new TextBlock{Text="Minecraft is closed. I trust this publisher’s mods and scripts and approve the listed changes, including future management of adopted files.",TextWrapping=TextWrapping.Wrap}});
+                    const string trustCopy="Minecraft is closed. I trust this publisher’s mods and scripts and approve the listed changes, including future management of adopted files.";
+                    var trust=Add(new CheckBox{Content=new TextBlock{Text=trustCopy,TextWrapping=TextWrapping.Wrap}});
+                    AutomationProperties.SetName(trust,trustCopy);
                     var openAfter=Add(new CheckBox{Content="Open my launcher after the update"});
                     var apply=AsyncBtn(Sync.Linked(state,p)?"Apply update":"Install and link","Preparing update…",async ct=>{
                         if(trust.IsChecked!=true)throw new InvalidOperationException("Review the changes and confirm trust before continuing.");
@@ -169,7 +175,7 @@ namespace ModLink
                     },true);
                     actions.Children.Insert(0,apply);
                 }
-                Add(actions);
+                Pin(actions);
             }
             ShowPlan();
         }

@@ -15,6 +15,8 @@ A code push updates the application source. It has no effect on any player profi
 
 ## First release
 
+![Selecting files in Publish](images/selection.png)
+
 1. Work in an editable profile in CurseForge, Prism Launcher or Modrinth. Close Minecraft and finish any script compilation before scanning. Close Modrinth while reading its local database.
 2. In **Publish → Add profile**, select the game folder. Check the profile name, game version and exact loader version. Use **Scan profile**.
 3. Choose a permanent pack ID, for example `game-night`. Use a different editable source profile and ID for each independent pack. Enter a publisher name that friends will recognize.
@@ -30,7 +32,7 @@ A code push updates the application source. It has no effect on any player profi
 
 **Starting fresh with CurseForge?** Preview the invite first. With another profile selected, use **Add profile → Enter an invite**. Where available, choose **Save CurseForge ZIP**. This optional ZIP lists verified project and file IDs. Import it once in CurseForge to create a new profile. Before pressing Play, select that profile in ModLink, check the same invite and complete **Install and link**. The ZIP omits configs and scripts. ModLink supplies those and verifies the installed JARs. See [CurseForge’s import instructions](https://support.curseforge.com/support/solutions/articles/9000197912).
 
-**Starting fresh with another launcher?** Create an empty editable profile matching the Minecraft version, loader and loader version in the preview. Select its folder in ModLink and check the invite. The launcher still installs Minecraft and the loader. If a mod requires a manual download, use the official page when available. **Locate files** can match several downloaded originals at once.
+**Starting fresh with another launcher?** Create an empty editable profile matching the Minecraft version, loader and loader version in the preview. Select its folder in ModLink and check the invite. The launcher still installs Minecraft and the loader. If a mod requires a manual download, use the official page when available. **Locate files…** can match several downloaded originals at once.
 
 ## Every subsequent release
 

@@ -9,7 +9,8 @@ namespace ModLink
     {
         public int Changes { get; internal set; }
         public int Conflicts { get; internal set; }
-        public List<string> Lines { get; } = new List<string>();
+        public List<ReviewItem> Review { get; } = new List<ReviewItem>();
+        public List<string> Lines => Review.Select(i => i.Line).ToList();
         public List<PackFile> Downloads { get; } = new List<PackFile>();
         internal string Approval { get; set; }
         internal SyncRecord Next { get; } = new SyncRecord();
@@ -199,7 +200,7 @@ namespace ModLink
             void Conflict(string path, string why)
             {
                 plan.Conflicts++;
-                plan.Lines.Add("Conflict   " + path + " · " + why);
+                plan.Review.Add(new ReviewItem { Kind = "Conflict", Path = path, Detail = why, Line = "Conflict   " + path + " · " + why });
             }
             string ReadHash(string path)
             {
@@ -243,7 +244,7 @@ namespace ModLink
                         "The release lists an incorrect file size for " + path);
                     if (tracked == null || !IgnoreCase.Equals(tracked.Sha256, before))
                     {
-                        plan.Lines.Add("Adopt   " + path);
+                        plan.Review.Add(new ReviewItem { Kind = "Adopt", Path = path, Detail = "", Line = "Adopt   " + path });
                         plan.Changes++;
                     }
                     continue;
@@ -255,8 +256,10 @@ namespace ModLink
                 }
                 plan.Downloads.Add(Copy(item, path));
                 plan.Edits.Add(new SyncChange { Path = path, Before = before, After = item.Sha256 });
-                plan.Lines.Add((before != null ? "Update" : tracked != null ? "Repair" : "Add") +
-                    "   " + path + (item.Source == "manual" ? " · manual download" : ""));
+                string label = before != null ? "Update" : tracked != null ? "Repair" : "Add";
+                string manual = item.Source == "manual" ? "manual download" : "";
+                plan.Review.Add(new ReviewItem { Kind = label, Path = path, Detail = manual,
+                    Line = label + "   " + path + (manual == "" ? "" : " · " + manual) });
             }
 
             foreach (var entry in previous.Values.OrderBy(f => f.Path, IgnoreCase))
@@ -270,15 +273,17 @@ namespace ModLink
                     continue;
                 }
                 plan.Edits.Add(new SyncChange { Path = entry.Path, Before = current });
-                plan.Lines.Add("Remove   " + entry.Path);
+                plan.Review.Add(new ReviewItem { Kind = "Remove", Path = entry.Path, Detail = "", Line = "Remove   " + entry.Path });
             }
             plan.Changes += plan.Edits.Count;
             if (plan.Changes == 0 && plan.Conflicts == 0 && old?.Digest != release.Digest)
             {
                 plan.Changes = 1;
-                plan.Lines.Add("Record version " + pack.Version + " · files already match");
+                string note = "Record version " + pack.Version + " · files already match";
+                plan.Review.Add(new ReviewItem { Kind = "Info", Path = "", Detail = note, Line = note });
             }
-            if (plan.Lines.Count == 0) plan.Lines.Add("All managed files match this release.");
+            if (plan.Review.Count == 0)
+                plan.Review.Add(new ReviewItem { Kind = "Info", Path = "", Detail = "All managed files match this release.", Line = "All managed files match this release." });
             plan.Approval = Files.Key(string.Join("\n", target.Root, old?.Transaction,
                 Files.Digest(Json.Encode(release)), string.Join("\n", plan.Lines),
                 Files.Digest(Json.Encode(plan.Next.Managed))));

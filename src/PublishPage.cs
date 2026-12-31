@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Data;
 
@@ -54,8 +55,13 @@ namespace ModLink
             Add(Pair(Labeled("Pack name",name),Labeled("Pack ID  ·  lowercase letters, digits and hyphens",id)));
             Add(Pair(Labeled("Publisher",author),Labeled("Release notes (optional)",notes)));
             var count=Add(Text("",14,Mint,true));
-            var filter=Field("Filter by file path");filter.ToolTip="Filter by file path";
+            var filter=Field("Filter by path");filter.ToolTip="Filter by path";
             var list=new ListBox{Height=198,ItemTemplate=(DataTemplate)Window.FindResource("FileRow"),Margin=Gap()};
+            AutomationProperties.SetName(list,"Files in the release");
+            var itemStyle=new Style(typeof(ListBoxItem),(Style)Window.FindResource(typeof(ListBoxItem)));
+            itemStyle.Setters.Add(new Setter(AutomationProperties.NameProperty,new Binding("Path")));
+            itemStyle.Setters.Add(new Setter(FrameworkElement.ToolTipProperty,new Binding("Path")));
+            list.ItemContainerStyle=itemStyle;
             var view=new ListCollectionView(choices);
             list.ItemsSource=view;
             var added=Publisher.NewFiles(prior,choices);
@@ -65,7 +71,8 @@ namespace ModLink
                 ((Selection)o).Path.IndexOf(filter.Text.Trim(),StringComparison.OrdinalIgnoreCase)>=0;
             filter.TextChanged+=(_,__)=>view.Refresh();
             void Count()=>count.Text=choices.Count(f=>f.Include)+" of "+choices.Count+" selected  ·  "+
-                choices.Count(f=>f.Include && f.Bundle)+" bundled  ·  "+choices.Count(f=>f.Include && f.Method.StartsWith("Manual"))+" manual";
+                Format.Count(choices.Count(f=>f.Include && f.Bundle),"bundled file")+"  ·  "+
+                Format.Count(choices.Count(f=>f.Include && f.Method.StartsWith("Manual")),"manual file");
             // Bind only visible rows. Recount after a user toggle or a bulk selection.
             list.AddHandler(CheckBox.ClickEvent,new RoutedEventHandler((s,e)=>Count()));
             Count();
@@ -77,9 +84,21 @@ namespace ModLink
             Add(Pair(Labeled("Filter by path",filter),Stack(Text("Selection",13,White,true),
                 Row(Btn("Select visible",()=>Toggle(true)),Btn("Clear visible",()=>Toggle(false))))));
             if(added.Count!=0)Add(onlyNew);
-            Add(Text("Select files on the left. Choose Bundle only if you have permission to distribute a copy. Other files use a download link or require the original file.",13));
+            Add(Text("Select files on the left. Choosing a file does not give permission to bundle it. Use Bundle only for copies you have permission to distribute. Other files use a download link or need the original file from its author.",13));
+            var header=FileColumnHeader();
+            Add(header);
             Add(list);
-            Add(Row(AsyncBtn("Review release","Hashing the selected files…",async ct=>{
+            // The inner scrollbar narrows the rows, so narrow the header by the same amount.
+            void SyncHeader()
+            {
+                var scroller=Descendants(list).OfType<ScrollViewer>().FirstOrDefault();
+                bool shown=scroller!=null && scroller.ComputedVerticalScrollBarVisibility==Visibility.Visible;
+                double right=13+(shown?SystemParameters.VerticalScrollBarWidth:0);
+                if(Math.Abs(header.Margin.Right-right)>0.1)header.Margin=new Thickness(13,0,right,4);
+            }
+            list.AddHandler(ScrollViewer.ScrollChangedEvent,new ScrollChangedEventHandler((_,__)=>SyncHeader()));
+            list.LayoutUpdated+=(_,__)=>SyncHeader();
+            Pin(Row(AsyncBtn("Review release","Hashing the selected files…",async ct=>{
                 var checkedProfile=Recheck(p);
                 string packId=id.Text.Trim(),title=name.Text.Trim(),creator=author.Text.Trim(),changes=notes.Text.Trim();
                 if(!Policy.ValidId(packId))throw new InvalidOperationException("Use 3–64 lowercase letters, digits or hyphens, starting with a letter or digit.");
@@ -92,24 +111,26 @@ namespace ModLink
                 if(!Confirm("Send "+mods.Count+" selected mod hashes to Modrinth to look for exact download matches? No files or folders will be sent."))return;
                 var urls=await Task.Run(()=>Modrinth.ResolveAsync(p,mods,ct),ct);
                 foreach(var c in choices)if(urls.TryGetValue(c.Path,out string url)){c.File.Url=url;c.Refresh();}
-                Count();Status(urls.Count+" files matched on Modrinth.");
+                Count();Status(urls.Count==0?"No files matched on Modrinth.":Format.Count(urls.Count,"file")+" matched on Modrinth.",urls.Count==0);
             }),Btn("Cancel",Creator)));
         }
 
         internal void ReviewRelease(Profile p,List<Selection> choices,Publication prior,Manifest m)
         {
             Begin("Creator","Review release "+m.Version,m.Name+"  ·  "+m.Publisher+"   /   "+Details(p));
-            var lines=Publisher.Describe(m,prior.Last);
+            var review=Publisher.DescribeItems(m,prior.Last);
             var bundled=m.Files.Where(f=>f.Source=="asset").ToList();
             int manual=m.Files.Count(f=>f.Source=="manual");
-            Add(Text(m.Files.Count+" files  ·  "+Format.Bytes(bundled.Sum(f=>f.Size))+" bundled  ·  "+
-                m.Files.Count(f=>f.Source=="modrinth")+" Modrinth  ·  "+manual+" manual",15,Mint,true));
+            Add(Text(Format.Count(m.Files.Count,"file")+"  ·  "+Format.Bytes(bundled.Sum(f=>f.Size))+" bundled  ·  "+
+                Format.Count(m.Files.Count(f=>f.Source=="modrinth"),"Modrinth file")+"  ·  "+Format.Count(manual,"manual file"),15,Mint,true));
             if(!Blank(m.Notes))Add(Text(m.Notes));
-            Add(Lines(lines.OrderBy(s=>s.StartsWith("Keep")),176));
+            Add(ReviewList(review.OrderBy(i=>i.Kind=="Keep"),176,"Release changes"));
             int imported=CurseForgeImport.Count(m);
             if(imported>0)Add(Text("The first-install CurseForge ZIP will reference "+Format.Count(imported,"mod")+". Players with matching files can reuse them.",13,Mint));
             if(manual>0)Add(Text("For remaining manual files, players need the exact version from its author. You can also try Match on Modrinth.",13,Gold));
-            var permission=Add(new CheckBox{Content=new TextBlock{Text="I reviewed the file list and removals. I have permission to share all bundled content and checked it for private information.",TextWrapping=TextWrapping.Wrap}});
+            const string permissionCopy="I reviewed the file list and removals. I have permission to share all bundled content and checked it for private information.";
+            var permission=Add(new CheckBox{Content=new TextBlock{Text=permissionCopy,TextWrapping=TextWrapping.Wrap}});
+            AutomationProperties.SetName(permission,permissionCopy);
             void Check()
             {
                 if(permission.IsChecked!=true)throw new InvalidOperationException("Confirm your file review before publishing.");
@@ -124,7 +145,7 @@ namespace ModLink
                 Publisher.Save(state,p,m,prior.Invite,choices);
                 Complete(m,folder,false,Signing.Open(Path.Combine(folder,"pack.json")).Fingerprint);
             },true);
-            Add(Row(local,Btn("Edit selection",()=>EditRelease(p,choices,prior,m))));
+            Pin(Row(local,Btn("Edit selection",()=>EditRelease(p,choices,prior,m))));
             if(Blank(git.Login))
             {
                 Add(Box(Text("GitHub publishing",17,White,true),Text("Connect GitHub under Settings before preparing a public release. Local releases work without sign-in.")));
@@ -159,7 +180,7 @@ namespace ModLink
             Begin("Creator",online?"Published to GitHub":"Local release saved",m.Name+"  ·  release "+m.Version);
             var code=Field("Release location",location);code.IsReadOnly=true;
             Add(Box(Text(online?"Your pack invite":"Release folder",18,White,true),code,
-                Text(online?"Share this invite once. Players enter it in Play / Update to check for future releases.":
+                Text(online?"Share this invite. Players enter it in Play / Update to check for future releases.":
                     "Share this entire folder, including pack.json and its file assets. Players can browse to pack.json in Play / Update."),
                 Row(Btn(online?"Copy invite":"Copy folder path",()=>{Clipboard.SetText(location);Status("Copied.");},true),
                     Btn("Done",Creator))));

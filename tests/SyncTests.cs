@@ -112,6 +112,7 @@ namespace ModLink
             Check(fetches == 2 && Get(settings) == "play" && Get(mod) == "example" && Sync.Linked(state, player),
                 "first install into empty profile");
             Check(Preview(v1).Changes == 0, "unchanged release produces no work");
+            Check(Preview(v1).Review.Single().Kind == "Info" && Preview(v1).Review.Single().Detail.Contains("match"), "no-op review item");
             Apply(v1);
             Check(fetches == 2 && Clean(), "no download for unchanged files");
             var wrongSize = Version(2, Item(mod, "example"));
@@ -132,8 +133,12 @@ namespace ModLink
             var v2 = Version(2, Item(settings, "next"), Item(script, "hello"));
             var reviewed = Preview(v2);
             Check(reviewed.Changes == 3 && reviewed.Downloads.Count == 2, "add, replace and retire");
+            Check(reviewed.Review.Count(i => i.Kind == "Add") == 1 && reviewed.Review.Count(i => i.Kind == "Update") == 1 &&
+                reviewed.Review.Count(i => i.Kind == "Remove") == 1 && reviewed.Review.Count == 3,
+                "review items describe an addition, an update and a removal: "+string.Join(",",reviewed.Review.Select(i=>i.Kind+" "+i.Path)));
             Put(game, mod, "local change");
             Check(Preview(v2).Conflicts == 1, "removed mod with local edits is a conflict");
+            Check(Preview(v2).Review.Any(i => i.Kind == "Conflict" && i.Path == mod && i.Detail != null), "conflict review item");
             Reject(() => Sync.Apply(state, player, v2, reviewed, Fetch, null), "stale approval after local edit", "conflict");
             Put(game, mod, "example");
             Put(game, script, "a player's script");
@@ -201,7 +206,8 @@ namespace ModLink
             Check(Preview(aliases).Conflicts == 1, "multiple matching names prevent automatic adoption");
             File.Delete(Path.Combine(game, "mods/copy.jar"));
             var adoption = Preview(aliases);
-            Check(adoption.Downloads.Count == 0 && adoption.Changes == 1 && adoption.Lines.Single().Contains("renamed.jar"),
+            Check(adoption.Downloads.Count == 0 && adoption.Changes == 1 && adoption.Lines.Single().Contains("renamed.jar") &&
+                adoption.Review.Single().Kind == "Adopt",
                 "same bytes under a different mod name are offered for adoption");
             int was = fetches;
             Apply(aliases);

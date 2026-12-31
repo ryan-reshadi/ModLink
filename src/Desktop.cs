@@ -8,8 +8,10 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Markup;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Automation;
 using System.Windows.Threading;
 
@@ -26,6 +28,73 @@ namespace ModLink
         public List<LocalProfile> Library { get; set; } = new List<LocalProfile>();
         public string ClientId { get; set; }
         public string AppSlug { get; set; }
+    }
+
+    public sealed class ReviewRowView
+    {
+        public Geometry Icon { get; set; }
+        public Brush Tone { get; set; }
+        public Brush LabelBrush { get; set; }
+        public Brush TextBrush { get; set; }
+        public string Label { get; set; }
+        public string Subject { get; set; }
+        public string Tooltip { get; set; }
+    }
+
+    // Every review row says its meaning in words and shows a different shape, so
+    // color is never the only signal. High contrast keeps the same shapes in white.
+    internal static class ReviewLook
+    {
+        static readonly Dictionary<string,string> Glyphs = new Dictionary<string,string> {
+            {"Add","M7,2 H9 V7 H14 V9 H9 V14 H7 V9 H2 V7 H7 Z"},
+            {"Repair","M7,2 H9 V7 H14 V9 H9 V14 H7 V9 H2 V7 H7 Z"},
+            {"Update","M8,2 L14,9 H10.5 V14 H5.5 V9 H2 Z"},
+            {"Remove","M2,7 H14 V9 H2 Z"},
+            {"Conflict","M8,1 L15,14 H1 Z M7,5 H9 V10 H7 Z M7,11.5 H9 V13 H7 Z"},
+            {"Keep","M2,8.4 L3.8,6.6 L6.6,9.4 L12.2,3 L14,4.8 L6.6,13 Z"},
+            {"Adopt","M2,8.4 L3.8,6.6 L6.6,9.4 L12.2,3 L14,4.8 L6.6,13 Z"},
+            {"Info","M8,2 A6,6 0 1 1 7.99,2 Z"}
+        };
+        static readonly Dictionary<string,string> Accents = new Dictionary<string,string> {
+            {"Add","#B9F68C"},{"Repair","#B9F68C"},{"Update","#8FD3FF"},{"Remove","#FFB4A8"},
+            {"Conflict","#FFCC8C"},{"Keep","#AEBFCE"},{"Adopt","#C5B3FF"},{"Info","#AEBFCE"}
+        };
+        static readonly Dictionary<string,Geometry> CachedGlyphs = new Dictionary<string,Geometry>();
+        static readonly Dictionary<string,Brush> CachedAccents = new Dictionary<string,Brush>();
+        static readonly Brush NormalText = Frozen(0xDD,0xE6,0xEE), NormalLabel = Frozen(0xF4,0xF7,0xF8), ConflictLabel = Frozen(0xFF,0xCC,0x8C);
+        static Brush Frozen(byte r,byte g,byte b)
+        {
+            var brush=new SolidColorBrush(Color.FromRgb(r,g,b));brush.Freeze();return brush;
+        }
+        public static ReviewRowView Present(ReviewItem item,bool highContrast=false)
+        {
+            string kind=item?.Kind??"Info";
+            if(!Glyphs.ContainsKey(kind))kind="Info";
+            Geometry icon;
+            lock(CachedGlyphs)
+            {
+                if(!CachedGlyphs.TryGetValue(kind,out icon))
+                {
+                    icon=Geometry.Parse(Glyphs[kind]);icon.Freeze();CachedGlyphs[kind]=icon;
+                }
+            }
+            Brush tone;
+            if(highContrast){tone=Brushes.White;}
+            else lock(CachedAccents)
+            {
+                if(!CachedAccents.TryGetValue(kind,out tone))
+                {
+                    tone=new SolidColorBrush((Color)ColorConverter.ConvertFromString(Accents[kind]));tone.Freeze();CachedAccents[kind]=tone;
+                }
+            }
+            string path=item?.Path??"",detail=item?.Detail??"";
+            string subject=string.IsNullOrEmpty(path)?detail:path+(string.IsNullOrEmpty(detail)?"":"  ·  "+detail);
+            return new ReviewRowView {
+                Icon=icon,Tone=tone,Label=kind,Subject=subject,Tooltip=subject,
+                LabelBrush=highContrast?Brushes.White:kind=="Conflict"?ConflictLabel:NormalLabel,
+                TextBrush=highContrast?Brushes.White:NormalText
+            };
+        }
     }
 
     public static class Program
@@ -65,6 +134,8 @@ namespace ModLink
             git=new GitHub(state,ClientId);
             using var resource=typeof(Desktop).Assembly.GetManifestResourceStream("ModLink.Main.xaml");
             Window=(Window)XamlReader.Load(resource);
+            using(var icon=typeof(Desktop).Assembly.GetManifestResourceStream("ModLink.ico"))
+                if(icon!=null)Window.Icon=BitmapFrame.Create(icon,BitmapCreateOptions.None,BitmapCacheOption.OnLoad);
             Window.MaxHeight=Math.Max(Window.MinHeight,SystemParameters.WorkArea.Height);
             Window.MaxWidth=Math.Max(Window.MinWidth,SystemParameters.WorkArea.Width);
             page=Get<StackPanel>("Page");
@@ -173,11 +244,70 @@ namespace ModLink
             Background=Color("#1F2831"),BorderBrush=Color("#34414D"),BorderThickness=new Thickness(1),
             CornerRadius=new CornerRadius(11),Padding=new Thickness(17,14,17,9),Margin=Gap(14,3),Child=Stack(children)
         };
-        static ListBox Lines(IEnumerable<string> lines,double height=173)
+        static ListBox Lines(IEnumerable<string> lines,double height=173,string name="File list")
         {
             var list=new ListBox{ItemsSource=lines.ToArray(),Height=height,FontFamily=new FontFamily("Consolas"),FontSize=13,Margin=Gap(12)};
+            AutomationProperties.SetName(list,name);
             ScrollViewer.SetHorizontalScrollBarVisibility(list,ScrollBarVisibility.Auto);
             return list;
+        }
+        ListBox ReviewList(IEnumerable<ReviewItem> items,double height,string name)
+        {
+            bool highContrast=SystemParameters.HighContrast;
+            var rows=items.Select(i=>ReviewLook.Present(i,highContrast)).ToList();
+            var list=new ListBox{ItemsSource=rows,ItemTemplate=(DataTemplate)Window.FindResource("ReviewRow"),Height=height,Margin=Gap(12)};
+            AutomationProperties.SetName(list,name);
+            ScrollViewer.SetHorizontalScrollBarVisibility(list,ScrollBarVisibility.Disabled);
+            var style=new Style(typeof(ListBoxItem),(Style)Window.FindResource(typeof(ListBoxItem)));
+            style.Setters.Add(new Setter(FrameworkElement.ToolTipProperty,new Binding("Tooltip")));
+            style.Setters.Add(new Setter(AutomationProperties.NameProperty,new Binding("Subject")));
+            list.ItemContainerStyle=style;
+            return list;
+        }
+        internal static IEnumerable<DependencyObject> Descendants(DependencyObject parent)
+        {
+            int count=VisualTreeHelper.GetChildrenCount(parent);
+            for(int i=0;i<count;i++)
+            {
+                var child=VisualTreeHelper.GetChild(parent,i);
+                yield return child;
+                foreach(var next in Descendants(child))yield return next;
+            }
+        }
+        static Grid FileColumnHeader()
+        {
+            var grid=new Grid{Margin=new Thickness(13,0,13,4)};
+            grid.ColumnDefinitions.Add(new ColumnDefinition());
+            grid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(70)});
+            grid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(96)});
+            grid.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(72)});
+            void Head(string copy,int column,double left=0)
+            {
+                var label=Text(copy,12,Color("#AEBFCE"),true);
+                label.Margin=new Thickness(left,0,0,0);label.TextWrapping=TextWrapping.NoWrap;
+                Grid.SetColumn(label,column);grid.Children.Add(label);
+            }
+            Head("File",0,23);Head("Size",1);Head("Source",2);Head("Bundle",3);
+            return grid;
+        }
+        static Grid Placeholder(TextBox input,string example)
+        {
+            var hint=new TextBlock{Text=example,Foreground=Color("#7D93A5"),FontSize=13,FontStyle=FontStyles.Italic,
+                Margin=new Thickness(13,0,12,0),VerticalAlignment=VerticalAlignment.Center,IsHitTestVisible=false,
+                TextTrimming=TextTrimming.CharacterEllipsis,TextWrapping=TextWrapping.NoWrap};
+            AutomationProperties.SetName(hint,"Example invite");
+            void Sync()=>hint.Visibility=string.IsNullOrEmpty(input.Text)?Visibility.Visible:Visibility.Collapsed;
+            input.TextChanged+=(_,__)=>Sync();
+            var wrapper=new Grid{Margin=input.Margin};
+            input.Margin=new Thickness(0);
+            wrapper.Children.Add(input);wrapper.Children.Add(hint);
+            Sync();
+            return wrapper;
+        }
+        void Pin(UIElement element)
+        {
+            Get<WrapPanel>("Actions").Children.Add(element);
+            Get<Border>("ActionBar").Visibility=Visibility.Visible;
         }
         void Sidebar()
         {
@@ -198,9 +328,10 @@ namespace ModLink
                 button.ToolTip=profile.Root;
                 var name=Text(profile.Name,14,White,true);
                 name.TextWrapping=TextWrapping.NoWrap;name.TextTrimming=TextTrimming.CharacterEllipsis;name.Margin=Gap(3);
-                var hint=Text(Directory.Exists(profile.Root)?profile.Launcher+"  ·  "+profile.Minecraft:"Folder missing",12);
+                var hint=Text(Directory.Exists(profile.Root)?profile.Launcher+"  ·  "+profile.Minecraft:"Game folder missing",12);
                 hint.Margin=Gap(3);
                 button.Content=Stack(name,hint);
+                AutomationProperties.SetName(button,profile.Name);
                 button.HorizontalContentAlignment=HorizontalAlignment.Stretch;
                 if(item==current)button.Background=Color("#29333D");
                 library.Children.Add(button);
@@ -213,7 +344,8 @@ namespace ModLink
         }
         void Begin(string tab,string title,string hint)
         {
-            section=tab;page.Children.Clear();Sidebar();Get<ScrollViewer>("Scroll").ScrollToTop();
+            section=tab;page.Children.Clear();Get<WrapPanel>("Actions").Children.Clear();Get<Border>("ActionBar").Visibility=Visibility.Collapsed;
+            Sidebar();Get<ScrollViewer>("Scroll").ScrollToTop();
             Add(Text(tab=="Player"?"PLAYER":tab=="Creator"?"PUBLISHER":"PREFERENCES",12,Mint,true));
             Add(Text(title,29,White,true)); Add(Text(hint,14));
             Status("Ready");
@@ -267,6 +399,7 @@ namespace ModLink
                 {
                     var b=Btn(p.Name,()=>Inspect(p));
                     b.Content=Stack(Text(p.Name,15,White,true),Text(Details(p)+(p.Locked?"   ·   Managed":""),12,p.Locked?Gold:Muted));
+                    AutomationProperties.SetName(b,p.Name);
                     b.HorizontalContentAlignment=HorizontalAlignment.Left;b.ToolTip=p.Root;Add(b);
                 }
                 Add(Row(Btn("Back",AddProfile)));

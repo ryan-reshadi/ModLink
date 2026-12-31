@@ -45,7 +45,29 @@
     <ControlTemplate.Triggers><Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="frame" Property="BorderBrush" Value="{StaticResource Mint}"/></Trigger></ControlTemplate.Triggers>
    </ControlTemplate></Setter.Value></Setter>
   </Style>
-  <Style TargetType="CheckBox"><Setter Property="Foreground" Value="#E0E9EF"/><Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="Margin" Value="0,4,5,7"/></Style>
+  <Style TargetType="CheckBox">
+   <Setter Property="Foreground" Value="#E0E9EF"/><Setter Property="VerticalContentAlignment" Value="Center"/>
+   <Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Margin" Value="0,4,5,7"/>
+   <Setter Property="Template"><Setter.Value>
+    <ControlTemplate TargetType="CheckBox">
+     <Border x:Name="frame" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="4" Padding="1">
+      <Grid>
+       <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+       <Border x:Name="box" Width="15" Height="15" CornerRadius="3" Background="#10161C" BorderBrush="#7D92A3" BorderThickness="1" VerticalAlignment="Center" Margin="0,0,7,0">
+        <Path x:Name="mark" Data="M3,7 L6,10 L11,4" Stroke="#10230F" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"/>
+       </Border>
+       <ContentPresenter Grid.Column="1" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" RecognizesAccessKey="False"/>
+      </Grid>
+     </Border>
+     <ControlTemplate.Triggers>
+      <Trigger Property="IsChecked" Value="True"><Setter TargetName="box" Property="Background" Value="{StaticResource Mint}"/><Setter TargetName="box" Property="BorderBrush" Value="{StaticResource Mint}"/><Setter TargetName="mark" Property="Visibility" Value="Visible"/></Trigger>
+      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="box" Property="BorderBrush" Value="#B9F68C"/></Trigger>
+      <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="frame" Property="BorderBrush" Value="#74CCFB"/></Trigger>
+      <Trigger Property="IsEnabled" Value="False"><Setter TargetName="frame" Property="Opacity" Value=".49"/></Trigger>
+     </ControlTemplate.Triggers>
+    </ControlTemplate>
+   </Setter.Value></Setter>
+  </Style>
   <Style TargetType="ListBox">
    <Setter Property="Background" Value="#10161C"/><Setter Property="BorderBrush" Value="{StaticResource Edge}"/>
    <Setter Property="Foreground" Value="#DDE6EE"/><Setter Property="Padding" Value="4"/>
@@ -55,22 +77,28 @@
    <Setter Property="Padding" Value="8,5"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/>
    <Setter Property="Foreground" Value="#D8E6F0"/>
    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
-    <Border x:Name="item" Background="Transparent" CornerRadius="4" Padding="{TemplateBinding Padding}"><ContentPresenter/></Border>
+    <Border x:Name="item" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="4" Padding="{TemplateBinding Padding}"><ContentPresenter/></Border>
     <ControlTemplate.Triggers>
      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="item" Property="Background" Value="#263441"/></Trigger>
      <Trigger Property="IsSelected" Value="True"><Setter TargetName="item" Property="Background" Value="#28493E"/></Trigger>
+     <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="item" Property="BorderBrush" Value="#74CCFB"/></Trigger>
+     <Trigger Property="IsEnabled" Value="False"><Setter TargetName="item" Property="Opacity" Value=".49"/></Trigger>
     </ControlTemplate.Triggers>
    </ControlTemplate></Setter.Value></Setter>
   </Style>
   <DataTemplate x:Key="FileRow">
    <Grid>
-    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="76"/><ColumnDefinition Width="90"/><ColumnDefinition Width="75"/></Grid.ColumnDefinitions>
-    <CheckBox IsChecked="{Binding Include,Mode=TwoWay}" ToolTip="{Binding Path}" Margin="0,1,6,1">
-     <TextBlock Text="{Binding Path}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" FontSize="13"/>
+    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="70"/><ColumnDefinition Width="96"/><ColumnDefinition Width="72"/></Grid.ColumnDefinitions>
+    <CheckBox IsChecked="{Binding Include,Mode=TwoWay}" ToolTip="{Binding Path}" ToolTipService.InitialShowDelay="250"
+              HorizontalContentAlignment="Stretch" AutomationProperties.Name="{Binding IncludeName}"
+              AutomationProperties.HelpText="Include this file in the release." Margin="0,1,6,1">
+     <TextBlock Text="{Binding Path}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" FontSize="13" VerticalAlignment="Center"/>
     </CheckBox>
-    <TextBlock Grid.Column="1" Text="{Binding Size}" FontSize="12" Foreground="{StaticResource Quiet}" VerticalAlignment="Center"/>
-    <TextBlock Grid.Column="2" x:Name="source" Text="{Binding Method}" FontSize="12" VerticalAlignment="Center" Foreground="{StaticResource Mint}"/>
-    <CheckBox Grid.Column="3" x:Name="bundle" Content="Bundle" FontSize="12" IsChecked="{Binding Bundle,Mode=TwoWay}" ToolTip="Include the file itself only with permission. Otherwise use an approved source or let players supply it." Margin="0,1,0,1"/>
+    <TextBlock Grid.Column="1" Text="{Binding Size}" FontSize="12" Foreground="{StaticResource Quiet}" VerticalAlignment="Center" TextWrapping="NoWrap"/>
+    <TextBlock Grid.Column="2" x:Name="source" Text="{Binding Method}" FontSize="12" VerticalAlignment="Center" Foreground="{StaticResource Mint}" TextWrapping="NoWrap" ToolTip="{Binding SourceHelp}" ToolTipService.InitialShowDelay="200"/>
+    <CheckBox Grid.Column="3" x:Name="bundle" Content="Bundle" FontSize="12" IsChecked="{Binding Bundle,Mode=TwoWay}"
+              ToolTip="Include the file itself only with permission. Otherwise use an approved source or let players supply it."
+              AutomationProperties.Name="{Binding BundleName}" AutomationProperties.HelpText="Include a copy of this file only if you have permission to distribute it." Margin="0,1,0,1"/>
    </Grid>
    <DataTemplate.Triggers>
     <DataTrigger Binding="{Binding Include}" Value="False">
@@ -78,6 +106,14 @@
      <Setter TargetName="bundle" Property="Visibility" Value="Hidden"/>
     </DataTrigger>
    </DataTemplate.Triggers>
+  </DataTemplate>
+  <DataTemplate x:Key="ReviewRow">
+   <Grid ToolTip="{Binding Tooltip}" ToolTipService.InitialShowDelay="250">
+    <Grid.ColumnDefinitions><ColumnDefinition Width="18"/><ColumnDefinition Width="84"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+    <Path Data="{Binding Icon}" Fill="{Binding Tone}" Width="12" Height="12" Stretch="Uniform" HorizontalAlignment="Left" VerticalAlignment="Center"/>
+    <TextBlock Grid.Column="1" Text="{Binding Label}" FontWeight="SemiBold" FontSize="12" Foreground="{Binding LabelBrush}" TextWrapping="NoWrap" VerticalAlignment="Center"/>
+    <TextBlock Grid.Column="2" Text="{Binding Subject}" FontFamily="Consolas" FontSize="12.5" Foreground="{Binding TextBrush}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip="{Binding Tooltip}" ToolTipService.InitialShowDelay="250"/>
+   </Grid>
   </DataTemplate>
  </Window.Resources>
  <Grid Background="#171D24">
@@ -109,9 +145,15 @@
      <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel Name="Library"/></ScrollViewer>
     </DockPanel>
    </Border>
-   <ScrollViewer Grid.Column="1" Name="Scroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-    <StackPanel Name="Page" Margin="31,27,31,30"/>
-   </ScrollViewer>
+   <Grid Grid.Column="1">
+    <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+    <ScrollViewer Name="Scroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+     <StackPanel Name="Page" Margin="31,27,31,30"/>
+    </ScrollViewer>
+    <Border Grid.Row="1" Name="ActionBar" Background="#171D24" BorderBrush="#2C3640" BorderThickness="0,1,0,0" Padding="31,10,31,3" Visibility="Collapsed">
+     <WrapPanel Name="Actions"/>
+    </Border>
+   </Grid>
   </Grid>
   <Border Grid.Row="1" Background="#10151A" BorderBrush="{StaticResource Edge}" BorderThickness="0,1,0,0" Padding="21,10">
    <DockPanel>

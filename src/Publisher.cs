@@ -16,6 +16,15 @@ namespace ModLink
         public List<string> SeenPaths { get; set; }
     }
 
+    // One review line for display. Line keeps the plain text used for records and tests.
+    public sealed class ReviewItem
+    {
+        public string Kind { get; set; }
+        public string Path { get; set; }
+        public string Detail { get; set; }
+        public string Line { get; set; }
+    }
+
     public sealed class Selection : System.ComponentModel.INotifyPropertyChanged
     {
         bool included, bundled;
@@ -27,6 +36,14 @@ namespace ModLink
         public string Path => File.Path;
         public string Method => Bundle ? "In release" : Policy.ValidUrl("modrinth",File.Url) ? "Modrinth" :
             string.IsNullOrEmpty(File.Url) ? "Manual file" : "Manual link";
+        // Selecting a file only adds it to the release. Only Bundle includes a copy.
+        public string SourceHelp => Method == "In release" ?
+            "A copy of this file is included in the release, so use Bundle only when you have permission to distribute it." :
+            Method == "Modrinth" ? "Players download the exact file from Modrinth using the recorded link, so no copy is bundled." :
+            Method == "Manual link" ? "Selecting this file records the author’s download page, and players must supply the exact file after opening it." :
+            "Selecting this file adds it to the release but does not allow bundling a copy, so players must supply the exact original from its author.";
+        public string IncludeName => "Include " + Path;
+        public string BundleName => "Bundle " + Path;
         public string Size => Format.Bytes(File.Size);
     }
 
@@ -111,9 +128,9 @@ namespace ModLink
             return manifest;
         }
 
-        public static List<string> Describe(Manifest next, Manifest last)
+        public static List<ReviewItem> DescribeItems(Manifest next, Manifest last)
         {
-            var lines = new List<string>();
+            var items = new List<ReviewItem>();
             var before = (last?.Files ?? new List<PackFile>()).ToDictionary(f=>f.Path,StringComparer.OrdinalIgnoreCase);
             foreach (var file in next.Files)
             {
@@ -124,11 +141,14 @@ namespace ModLink
                     label=prev.Sha256==file.Sha256 && prev.Source==file.Source && prev.Url==file.Url &&
                         prev.CurseForge?.Project==file.CurseForge?.Project && prev.CurseForge?.File==file.CurseForge?.File ? "Keep" : "Update";
                 }
-                lines.Add($"{label,-8} {file.Source,-9} {file.Path}");
+                items.Add(new ReviewItem{Kind=label,Path=file.Path,Detail=file.Source,Line=$"{label,-8} {file.Source,-9} {file.Path}"});
             }
-            foreach (var file in before.Values) lines.Add("Remove             " + file.Path);
-            return lines;
+            foreach (var file in before.Values)
+                items.Add(new ReviewItem{Kind="Remove",Path=file.Path,Detail="",Line="Remove             " + file.Path});
+            return items;
         }
+
+        public static List<string> Describe(Manifest next, Manifest last) => DescribeItems(next,last).Select(i=>i.Line).ToList();
 
         public static string Export(string state, Profile profile, Manifest manifest, string output, CancellationToken token)
         {

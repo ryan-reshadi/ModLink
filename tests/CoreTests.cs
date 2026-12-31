@@ -63,6 +63,22 @@ namespace ModLink
             Check(Publisher.NewFiles(pub,upcoming).SetEquals(new[]{"config/new.toml"}) && !upcoming.Last().Include,"flag new configs without sharing them");
             Check(!System.Text.Encoding.UTF8.GetString(Json.Encode(pub.Last)).Contains("skipped.jar"),"reviewed exclusions stay local");
             Check(!restored.Any(r=>r.Bundle),"review permissions for each jar");
+            var helps=new List<string>();
+            foreach(var sample in new[]{
+                new Selection{File=new Candidate{Path="mods/a.jar",Url=""}},
+                new Selection{File=new Candidate{Path="mods/a.jar",Url="https://www.curseforge.com/minecraft/mc-mods/demo/files/1"}},
+                new Selection{File=new Candidate{Path="mods/a.jar",Url=""},Bundle=true},
+                new Selection{File=new Candidate{Path="mods/a.jar",Url="https://cdn.modrinth.com/data/demo/versions/1/a.jar"}}})
+            {
+                string helpText=sample.SourceHelp;
+                Check(helpText.EndsWith(".") && !helpText.TrimEnd('.').Contains(". "),"one sentence source help "+sample.Method);
+                helps.Add(sample.Method+"|"+helpText);
+            }
+            Check(helps.Select(h=>h.Split('|')[0]).Distinct().Count()==4 && helps.Select(h=>h.Split('|')[1]).Distinct().Count()==4,
+                "all four source labels explained");
+            Check(new[]{"Manual file","Manual link","In release","Modrinth"}.All(m=>helps.Any(h=>h.StartsWith(m+"|"))),"source label names");
+            Check(new Selection{File=new Candidate{Path="mods/a.jar"},Bundle=true}.IncludeName=="Include mods/a.jar" &&
+                new Selection{File=new Candidate{Path="mods/a.jar"}}.BundleName=="Bundle mods/a.jar","row accessible names");
             m.Files.Add(new PackFile{Path="mods/BASIC.jar",Sha256=original.Sha256,Source="manual",Size=4});
             Reject(()=>Signing.Sign(root,m),"case collision");
             m.Files.RemoveAt(1);

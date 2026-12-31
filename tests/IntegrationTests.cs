@@ -90,6 +90,10 @@ namespace ModLink
                     Check(new[] { "Add", "Remove", "Update", "Keep" }.All(op =>
                         changes.Count(line => line.StartsWith(op, StringComparison.Ordinal)) == 1),
                         "publisher review distinguishes four file operations");
+                    var items = Publisher.DescribeItems(manifest, previous.Last);
+                    Check(items.Count == 4 && new[] { "Add", "Remove", "Update", "Keep" }.All(op =>
+                        items.Count(item => item.Kind == op) == 1 && items.Any(item => item.Kind == op && item.Path != null && item.Line != null)),
+                        "publisher review items distinguish four file operations");
                 }
                 folder = Publisher.Export(creator, publisher, manifest, exports, CancellationToken.None);
                 Publisher.Save(creator, publisher, manifest, "");
