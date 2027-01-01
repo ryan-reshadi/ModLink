@@ -293,6 +293,7 @@ namespace ModLink
             File.WriteAllText(Path.Combine(game,script),"localOnly();\nstart();\n");
             Json.Write(Path.Combine(localRules,"rules.json"),new PublishRules {
                 PackId="lake",HelperPath="mods/helper.jar",HelperHash=Files.Key("local helper"),
+                ApprovedJarHashes=new List<string>{Files.Key("synthetic long mod")},
                 DependencyPath="mods/lantern.jar",DependencyHash=Files.Key("synthetic"),
                 ScriptPath=script,ExcludeFolder="kubejs/assets/generated/",RejectText=new List<string>{"localOnly"},
                 PrivateBlocks=new List<PublishRules.PrivateBlock>{new PublishRules.PrivateBlock {
@@ -301,12 +302,21 @@ namespace ModLink
             File.WriteAllText(Path.Combine(localRules,"helper.jar"),"local helper");
             d.Creator();Click("Scan profile");Wait();Render("protected-release");
             var protectedList=Descend(panel).OfType<ListBox>().Single();
+            var custom=protectedList.Items.Cast<Selection>().Single(s=>s.Path==longMod);
+            var customItem=(ListBoxItem)protectedList.ItemContainerGenerator.ContainerFromItem(custom);
+            var customBoxes=Descend(customItem).OfType<CheckBox>().ToList();
+            Check(customBoxes.Count==2 && customBoxes.All(c=>c.IsChecked==true) && customBoxes[0].IsEnabled &&
+                !customBoxes[1].IsEnabled && custom.SourceHelp.Contains("automatically"),"custom mod is automatically bundled");
+            Check(Descend(panel).OfType<TextBlock>().Any(t=>t.Text.Contains("1 custom mod bundled automatically")),"custom bundle count");
             Click("Clear visible");
             Check(protectedList.Items.Cast<Selection>().Count(s=>s.Include)==3,"bulk clearing retains required rows");
             var helperItem=(ListBoxItem)protectedList.ItemContainerGenerator.ContainerFromIndex(0);
             var fixedBoxes=Descend(helperItem).OfType<CheckBox>().ToList();
             Check(fixedBoxes.Count==2 && fixedBoxes.All(c=>c.IsChecked==true && !c.IsEnabled),"protected helper is locked");
+            Click("Select visible");
             Click("Review release");Wait();Render("protected-review");
+            Check(Descend(panel).OfType<TextBlock>().Any(t=>t.Text.Contains("Automatically bundled") &&
+                t.Text.Contains(Path.GetFileName(longMod))),"review shows custom JAR");
             Check(Descend(panel).OfType<TextBlock>().Any(t=>t.Text.Contains("private commands removed")),"protected release status");
             string subscriber=Directory.CreateDirectory(Path.Combine(root,"target")).FullName;
             File.WriteAllText(Path.Combine(subscriber,"minecraftinstance.json"),File.ReadAllText(Path.Combine(game,"minecraftinstance.json")).Replace("Lantern Lake","New profile"));

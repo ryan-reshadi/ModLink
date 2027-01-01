@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 
 namespace ModLink
@@ -20,6 +21,9 @@ namespace ModLink
         public string ScriptPath { get; set; }
         public List<PrivateBlock> PrivateBlocks { get; set; }
         public List<string> RejectText { get; set; }
+        public string CustomBuildRoot { get; set; }
+        public List<string> ApprovedJarHashes { get; set; }
+        public List<int> OwnedCurseForgeProjects { get; set; }
 
         public sealed class PrivateBlock
         {
@@ -60,6 +64,10 @@ namespace ModLink
             }
             var r=Json.Decode<PublishRules>(Read(Path.Combine(folder,"rules.json"),65536));
             Require(r!=null && Policy.ValidId(r.PackId) && r.PackId==packId,"The local rules belong to another pack.");
+            Require((r.CustomBuildRoot==null || (Regex.IsMatch(r.CustomBuildRoot,@"\A[a-zA-Z0-9_-]{1,80}\z") &&
+                !Policy.Roots.Contains(r.CustomBuildRoot,Paths))) &&
+                r.ApprovedJarHashes?.Any(h=>!Regex.IsMatch(h??"",@"\A[0-9a-f]{64}\z"))!=true &&
+                r.OwnedCurseForgeProjects?.Any(id=>id<=0)!=true,"Check this profile's custom mod settings.");
             Policy.CheckPath(r.HelperPath);
             Policy.CheckPath(r.DependencyPath);
             Policy.CheckPath(r.ScriptPath);
@@ -110,7 +118,52 @@ namespace ModLink
         bool ContainsPrivateText(string text)=>RejectText.Any(s=>text.IndexOf(s,StringComparison.OrdinalIgnoreCase)>=0);
         bool Excluded(string path)=>path.StartsWith(ExcludeFolder,StringComparison.OrdinalIgnoreCase);
 
-        internal void Apply(List<Selection> rows)
+        // Only look at the publisher's own build outputs. Never ship a build directory
+        // or substitute a newer build for the JAR actually installed in the game.
+        IEnumerable<string> BuildFolders(Profile profile)
+        {
+            if(CustomBuildRoot==null)yield break;
+            string root=Path.Combine(profile.Root,CustomBuildRoot);
+            Policy.RejectLinks(root);
+            if(!Directory.Exists(root))yield break;
+            foreach(string project in Directory.EnumerateDirectories(root))
+            {
+                if(Path.GetFileName(project).StartsWith(".",StringComparison.Ordinal))continue;
+                string libs=Path.Combine(project,"build","libs");
+                Policy.RejectLinks(libs);
+                if(Directory.Exists(libs))yield return libs;
+            }
+        }
+
+        void MatchCustomJars(Profile profile,Publication prior,List<Selection> rows)
+        {
+            if(CustomBuildRoot==null && ApprovedJarHashes==null && OwnedCurseForgeProjects==null)return;
+            var approved=new HashSet<string>(ApprovedJarHashes??new List<string>(),StringComparer.OrdinalIgnoreCase);
+            var previous=new HashSet<string>(prior.CustomBuildHashes??new List<string>());
+            var folders=BuildFolders(profile).ToList();
+            foreach(var row in rows.Where(r=>!r.Required && r.Path.StartsWith("mods/",StringComparison.OrdinalIgnoreCase)))
+            {
+                var file=row.File;
+                bool owned=file.CurseForge!=null && file.MatchedHash!=null &&
+                    OwnedCurseForgeProjects?.Contains(file.CurseForge.Project)==true;
+                string digest=file.MatchedHash??Files.Hash(Policy.Destination(profile.Root,row.Path));
+                if(!owned && !approved.Contains(digest))
+                {
+                    // A missing launcher match alone does not establish ownership.
+                    if(CustomBuildRoot==null || file.CurseForge!=null || !string.IsNullOrEmpty(file.Url))continue;
+                    if(!previous.Contains(digest) && !folders.Any(dir=>{
+                        string output=Path.Combine(dir,Path.GetFileName(row.Path));
+                        Policy.RejectLinks(output);
+                        return File.Exists(output) && new FileInfo(output).Length==file.Size && Files.Hash(output)==digest;
+                    }))continue;
+                    row.LocalBuild=true;
+                }
+                file.MatchedHash=digest; // Prepare rechecks the installed bytes before review.
+                row.CustomJar=true;
+            }
+        }
+
+        internal void Apply(Profile profile,Publication prior,List<Selection> rows)
         {
             rows.RemoveAll(row=>Excluded(row.Path));
             Require(!rows.Any(row=>Paths.Equals(row.Path,HelperPath)),"The release-only helper is already in the game folder.");
@@ -126,6 +179,7 @@ namespace ModLink
                     row.Required=true;
                 }
             }
+            MatchCustomJars(profile,prior,rows);
         }
 
         internal void Validate(Profile profile,Manifest m,CancellationToken token)

@@ -29,9 +29,17 @@ A code push updates the application source. A **pack release** changes the files
 
 ## Profiles with local publishing rules
 
-On a configured source profile, **Scan profile** shows a notice and locks the required entries. The helper and the filtered script are always bundled, including after **Clear visible**. Their dependency stays selected and can still use a launcher download. Other mods follow the usual permission checks. The confirmation on **Review release** applies to both local and public exports.
+On a configured source profile, **Scan profile** shows a notice and locks the required entries. The helper and the filtered script are always bundled, including after **Clear visible**. Their dependency stays selected and can still use a launcher download. The confirmation on **Review release** applies to both local and public exports.
 
 The publisher reads `rules.json` and `helper.jar` from `%LOCALAPPDATA%\ModLink\publish-rules\<profile key>\`. The directory name matches the profile’s file in `published` without the extension. Back up these files privately with your publishing setup. The signed manifest contains only the release copies and their hashes.
+
+For your own mods, the profile rules can also turn on **Bundle** automatically. The selection page counts these mods and the review lists their filenames. Clear the left checkbox to leave a mod out. The publisher always uses the copy installed in `mods`. Three optional settings identify custom JARs.
+
+- `CustomBuildRoot` names a single directory in the instance, such as `projects`. Use a folder you control. For mods without a launcher source, ModLink checks for an identical filename and SHA-256 under `projects/<project>/build/libs/`. A new version qualifies when you install the matching build. ModLink remembers the deployed build’s hash across releases so rebuilding the project alone leaves the published selection intact.
+- `ApprovedJarHashes` lists SHA-256 digests for exact custom builds you already approved.
+- `OwnedCurseForgeProjects` lists numeric IDs of projects you own. ModLink checks the installed file against the launcher's file hashes before using the project ID.
+
+Other JARs keep their usual download or manual selection settings. A filename alone never authorizes a copy. A change to a matched file between scan and review requires another scan.
 
 The rules identify whole blocks of script lines by their contents, so editing other lines can move the blocks safely. ModLink stops if a reviewed block changes or repeats, a selected script still contains a configured private phrase, or the helper or its dependency changes. Inspect the affected files before updating the local rules. New private commands outside the reviewed blocks still need review.
 
@@ -45,7 +53,7 @@ The rules identify whole blocks of script lines by their contents, so editing ot
 
 ## Every subsequent release
 
-1. Edit and test the same source profile. Finish all writes, return to **Publish**, then scan again. Existing selections carry forward. Use **Show only new files since the last release** when available. Review new mods and explicitly select new shared config, script or data files. Reconfirm permission before bundling JAR or ZIP files.
+1. Edit and test the same source profile. Finish all writes, return to **Publish**, then scan again. Existing selections carry forward. Use **Show only new files since the last release** when available. Review new mods and explicitly select new shared config, script or data files. Recheck **Bundle** for JAR or ZIP files outside your automatic rules.
 2. Review changes and add short release notes. Use the same pack ID and publisher key. The app advances the number after each successful export, including local exports.
 3. Publish to the same GitHub repository, or send a fresh local folder. Public players keep the same invite. Local players browse to each new `pack.json`.
 4. Players close Minecraft, select their profile, then use **Check for updates → Apply update**. A repeat check should show **All files match**. Open the launcher to play. There is no background polling or automatic installation for other packs.

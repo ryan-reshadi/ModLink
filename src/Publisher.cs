@@ -14,6 +14,8 @@ namespace ModLink
         public List<string> SkippedMods { get; set; }
         // Local only. A new script or config needs review before joining a release.
         public List<string> SeenPaths { get; set; }
+        // Keep verified builds recognizable even after the next build replaces them on disk.
+        public List<string> CustomBuildHashes { get; set; }
         public bool RequiresRules { get; set; }
     }
 
@@ -33,10 +35,12 @@ namespace ModLink
         public void Refresh() => PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(""));
         internal byte[] ReleaseCopy { get; private set; }
         internal bool Required { get; set; }
+        internal bool CustomJar { get; set; }
+        internal bool LocalBuild { get; set; }
         public bool CanSelect => !Required;
-        public bool CanBundle => ReleaseCopy==null;
+        public bool CanBundle => ReleaseCopy==null && !CustomJar;
         public bool Include { get => Required || included; set { if (CanSelect && included!=value) { included=value; Refresh(); } } }
-        public bool Bundle { get => ReleaseCopy!=null || bundled; set { if (CanBundle && bundled!=value) { bundled=value; Refresh(); } } }
+        public bool Bundle { get => !CanBundle || bundled; set { if (CanBundle && bundled!=value) { bundled=value; Refresh(); } } }
         internal void SetReleaseCopy(byte[] bytes)
         {
             Required=true;
@@ -48,6 +52,7 @@ namespace ModLink
             string.IsNullOrEmpty(File.Url) ? "Manual file" : "Manual link";
         // Selecting a file only adds it to the release. Only Bundle includes a copy.
         public string SourceHelp => ReleaseCopy!=null ? "This profile's publishing rules prepare and bundle this file automatically." :
+            CustomJar ? "This profile automatically bundles the installed copy of this custom mod when selected." :
             Method == "In release" ?
             "A copy of this file is included in the release, so use Bundle only when you have permission to distribute it." :
             Method == "Modrinth" ? "Players download the exact file from Modrinth using the recorded link, so no copy is bundled." :
@@ -80,7 +85,7 @@ namespace ModLink
         {
             var selections=Restore(files,prior.Last,prior.SkippedMods);
             var rules=PublishRules.Load(state,profile,prior.Last?.PackId,prior.RequiresRules);
-            rules?.Apply(selections);
+            rules?.Apply(profile,prior,selections);
             return selections;
         }
 
@@ -244,6 +249,7 @@ namespace ModLink
         {
             var skipped=choices?.Where(f=>f.File.Suggested&&!f.Include).Select(f=>f.Path).ToList();
             Json.Write(Record(state,profile),new Publication{Last=manifest, Invite=invite, SkippedMods=skipped,
+                CustomBuildHashes=choices?.Where(r=>r.LocalBuild && r.Include).Select(r=>r.File.MatchedHash).Distinct().ToList(),
                 RequiresRules=manifest.RequiresRules || Directory.Exists(PublishRules.Folder(state,profile)),
                 SeenPaths=choices?.Select(f=>f.Path).ToList()});
         }

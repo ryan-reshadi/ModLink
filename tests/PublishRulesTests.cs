@@ -118,6 +118,59 @@ namespace ModLink
                 Check(saved.RequiresRules && saved.Last.Version==version && saved.Last.Files.Single(f=>f.Path==helper).Source=="asset",
                     "release history retains protections");
             }
+            string config=Path.Combine(folder,"rules.json");
+            rules.CustomBuildRoot="../projects";
+            Json.Write(config,rules);
+            Reject(()=>Scan(),"build root outside the profile");
+            rules.CustomBuildRoot="projects";
+            rules.ApprovedJarHashes=new List<string>{Files.Key("approved")};
+            rules.OwnedCurseForgeProjects=new List<int>{11};
+            Json.Write(config,rules);
+            const string build="projects/widget/build/libs/",local="widget-1.jar";
+            Write(Host(build+local),"build1");Write(Host("mods/"+local),"build1");
+            Write(Host(build+"other.jar"),"aaaa");Write(Host("mods/other.jar"),"bbbb");
+            Write(Host("mods/pinned.jar"),"approved");
+            Write(Host("mods/owned.jar"),"owned");Write(Host("mods/external.jar"),"external");
+            List<Selection> ScanMods()
+            {
+                var files=Profiles.Inventory(host);
+                void Link(string name,int project)
+                {
+                    var file=files.Single(f=>f.Path=="mods/"+name+".jar");
+                    file.MatchedHash=Files.Hash(Host(file.Path));
+                    file.CurseForge=new CurseReference{Project=project,File=project};
+                    file.Url="https://www.curseforge.com/minecraft/mc-mods/demo/files/"+project;
+                }
+                Link("owned",11);Link("external",12);Link("pinned",13);
+                return Publisher.SelectFiles(root,host,Publisher.Previous(root,host),files);
+            }
+            var mods=ScanMods();
+            Selection Mod(string name)=>mods.Single(r=>r.Path=="mods/"+name);
+            bool Automatic(Selection r)=>r.CustomJar && r.Include && r.CanSelect && r.Bundle && !r.CanBundle;
+            Check(Automatic(Mod(local)) && Automatic(Mod("owned.jar")) && Automatic(Mod("pinned.jar")),
+                "build, owned project and approved hash auto-bundle");
+            Check(new[]{"other.jar","external.jar","extra.jar"}.Select(Mod).All(r=>!r.CustomJar && !r.Bundle && r.CanBundle),
+                "mismatched build, unrelated project and previously manual bundle stay unapproved");
+            Mod(local).Include=false;
+            Check(!Prepare(mods,4).Files.Any(f=>f.Path=="mods/"+local),"custom mod can be excluded");
+            Mod(local).Include=true;Mod(local).Bundle=false;
+            Write(Host("mods/"+local),"edited");
+            try { Prepare(mods,4);throw new Exception("Accepted same-size replacement after scan"); }
+            catch(IOException) { checks++; }
+            Write(Host("mods/"+local),"build1");
+            Mod("extra.jar").Bundle=true;
+            var next=Prepare(mods,4);
+            Check(next.Files.Single(f=>f.Path=="mods/"+local).Source=="asset" &&
+                next.Files.Single(f=>f.Path=="mods/external.jar").CurseForge?.Project==12,"locked bundle and unchanged reference");
+            Publisher.Save(root,host,next,"tester/demo",mods);
+            Write(Host(build+local),"rebuilt");
+            Write(Host(build+"widget-2.jar"),"build2");Write(Host("mods/widget-2.jar"),"build2");
+            mods=ScanMods();
+            Check(Automatic(Mod(local)) && Automatic(Mod("widget-2.jar")) && !Mod("extra.jar").Bundle,
+                "only verified hashes persist, new build version recognized");
+            Write(Host("mods/"+local),"edited");
+            mods=ScanMods();
+            Check(!Mod(local).Bundle && !Mod(local).CustomJar,"prior approval does not follow a replaced file");
             Directory.Move(folder,folder+"-offline");
             Reject(()=>Scan(),"lost rule directory after publishing");
             Console.WriteLine("Publisher rule checks passed: "+checks);

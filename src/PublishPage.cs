@@ -71,9 +71,14 @@ namespace ModLink
             view.Filter=o=>(onlyNew.IsChecked!=true || added.Contains(((Selection)o).Path)) &&
                 ((Selection)o).Path.IndexOf(filter.Text.Trim(),StringComparison.OrdinalIgnoreCase)>=0;
             filter.TextChanged+=(_,__)=>view.Refresh();
-            void Count()=>count.Text=choices.Count(f=>f.Include)+" of "+choices.Count+" selected  ·  "+
-                Format.Count(choices.Count(f=>f.Include && f.Bundle),"bundled file")+"  ·  "+
-                Format.Count(choices.Count(f=>f.Include && f.Method.StartsWith("Manual")),"manual file");
+            void Count()
+            {
+                int custom=choices.Count(f=>f.Include && f.CustomJar);
+                count.Text=choices.Count(f=>f.Include)+" of "+choices.Count+" selected  ·  "+
+                    Format.Count(choices.Count(f=>f.Include && f.Bundle),"bundled file")+"  ·  "+
+                    Format.Count(choices.Count(f=>f.Include && f.Method.StartsWith("Manual")),"manual file")+
+                    (custom>0?"  ·  "+Format.Count(custom,"custom mod")+" bundled automatically":"");
+            }
             // Bind only visible rows. Recount after a user toggle or a bulk selection.
             list.AddHandler(CheckBox.ClickEvent,new RoutedEventHandler((s,e)=>Count()));
             Count();
@@ -127,6 +132,8 @@ namespace ModLink
             if(!Blank(m.Notes))Add(Text(m.Notes));
             if(m.RequiresRules)
                 Add(Text("Helper included and private commands removed. The original game files stay unchanged.",13,Mint));
+            var custom=choices.Where(r=>r.CustomJar && r.Include).Select(r=>Path.GetFileName(r.Path)).ToList();
+            if(custom.Count>0)Add(Text("Automatically bundled from mods — "+string.Join(", ",custom),13,Mint));
             Add(ReviewList(review.OrderBy(i=>i.Kind=="Keep"),176,"Release changes"));
             int imported=CurseForgeImport.Count(m);
             if(imported>0)Add(Text("The first-install CurseForge ZIP will reference "+Format.Count(imported,"mod")+". Players with matching files can reuse them.",13,Mint));
@@ -191,7 +198,7 @@ namespace ModLink
                 Text("Players can compare this fingerprint with you before accepting their first install.",13),
                 Row(Btn("Copy fingerprint",()=>{Clipboard.SetText(fingerprint);Status("Copied.");}))));
             OfferCurseForge(m);
-            Add(Text("Your selections were saved. Review new mods and confirm any permission to bundle JAR or ZIP files again before each release.",13));
+            Add(Text("Your selections were saved. Review new mods and recheck Bundle for any JAR or ZIP files outside your automatic publishing rules.",13));
         }
 
         internal void Settings()
