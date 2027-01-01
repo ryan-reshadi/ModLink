@@ -1,4 +1,10 @@
 # GitHub access for the maintainer's checkout. No pack or app session is used.
+$script:releaseFiles=[ordered]@{
+    'ModLink-Setup.exe'='application/octet-stream'
+    'ModLink-portable.zip'='application/zip'
+    'ModLink-update.json'='application/json'
+}
+
 function Invoke-ModLinkApi {
     param([string]$Path, [string]$Method='GET', [hashtable]$Body, [string]$File, [switch]$AllowMissing)
     if ($Path -cnotmatch '^(/commits/main|/releases(/latest|/[1-9][0-9]*|\?per_page=100)?|/git/ref/tags/v[0-9]+\.[0-9]+\.[0-9]+)?$') {
@@ -9,7 +15,7 @@ function Invoke-ModLinkApi {
     if ($File) {
         $name=[IO.Path]::GetFileName($File)
         if ($Method -cne 'POST' -or $Path -cnotmatch '^/releases/[1-9][0-9]*$' -or
-            $name -cnotin @('ModLink-portable.zip','ModLink-update.json')) { throw 'Unexpected asset upload.' }
+            $name -cnotin $script:releaseFiles.Keys) { throw 'Unexpected asset upload.' }
         $uri="https://uploads.github.com/repos/$repository$Path/assets?name=$name"
     }
     $request=@{Uri=$uri; Method=$Method; MaximumRedirection=0; TimeoutSec=90; ErrorAction='Stop'
@@ -19,7 +25,7 @@ function Invoke-ModLinkApi {
         $request.Body=[Text.Encoding]::UTF8.GetBytes(($Body | ConvertTo-Json -Compress))
     }
     if ($File) {
-        $request.ContentType=if($name.EndsWith('.zip')){'application/zip'}else{'application/json'}
+        $request.ContentType=$script:releaseFiles[$name]
         $request.InFile=$File
     }
     try { Invoke-RestMethod @request }
@@ -61,26 +67,31 @@ function Test-ModLinkTarget([string]$Commit, [version]$Version) {
 function Assert-ModLinkAsset($Asset, [string]$Name, $Expected) {
     if ($Asset.name -cne $Name -or $Asset.state -cne 'uploaded' -or $Asset.size -ne $Expected.Size -or
         $Asset.digest -cne ('sha256:'+$Expected.Hash)) {
-        throw "GitHub asset $Name differs from the signed build. Review the unpublished draft manually."
+        throw "GitHub asset $Name differs from the local build. Review the unpublished draft manually."
     }
 }
 
 function Publish-ModLinkRelease([string]$Commit, [version]$Version, [string]$OutputPath) {
     $tag="v$Version"
     $expected=[ordered]@{}
-    foreach ($name in 'ModLink-portable.zip','ModLink-update.json') {
+    foreach ($name in $script:releaseFiles.Keys) {
         $file=Get-Item -LiteralPath (Join-Path $OutputPath $name)
         if ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Unexpected asset link.' }
+        if ($file.PSIsContainer -or $file.Length -le 0) { throw "Invalid release file $name." }
         $expected[$name]=@{File=$file.FullName; Size=$file.Length; Hash=(Get-FileHash -LiteralPath $file.FullName).Hash.ToLowerInvariant()}
     }
+    $setupHash=$expected['ModLink-Setup.exe'].Hash
     $zipHash=$expected['ModLink-portable.zip'].Hash
+    $download="https://github.com/ryan-reshadi/ModLink/releases/download/$tag"
     $title="ModLink $Version for Windows"
     $notes=@(
-        "**[Download ModLink for Windows](https://github.com/ryan-reshadi/ModLink/releases/download/$tag/ModLink-portable.zip)**",
-        'Extract the ZIP to a writable local folder and open **ModLink.exe**. Players only need the ZIP.',
+        "**[Download ModLink for Windows]($download/ModLink-Setup.exe)**",
+        'Run **ModLink-Setup.exe** once. Open ModLink from the desktop icon or the Start menu after installation.',
+        "For a portable copy, [download the ZIP]($download/ModLink-portable.zip), extract it to a writable folder and open **ModLink.exe**.",
         'Official builds from 0.3.0 check for signed updates on launch. Reopen the app to use an installed update. Version 0.2.0 needs a one-time manual upgrade.',
-        "Requires Windows with .NET Framework 4.8. The executable has no Authenticode signature. [Player guide](https://github.com/ryan-reshadi/ModLink/blob/$tag/docs/PLAYER.md)",
-        "ZIP SHA-256 $zipHash",
+        "Requires Windows with .NET Framework 4.8. The installer and app have no Authenticode signature. [Player guide](https://github.com/ryan-reshadi/ModLink/blob/$tag/docs/PLAYER.md)",
+        "ModLink-Setup.exe SHA-256 $setupHash",
+        "ModLink-portable.zip SHA-256 $zipHash",
         "<!-- ModLink release $Commit -->"
     ) -join ([string][char]10+[char]10)
     if (!(Test-ModLinkTarget $Commit $Version)) { return }
@@ -98,7 +109,7 @@ function Publish-ModLinkRelease([string]$Commit, [version]$Version, [string]$Out
             throw "Draft for $tag does not match this build. Review it on GitHub."
         }
         foreach ($asset in $item.assets) {
-            if (!$expected.Contains($asset.name)) { throw 'Unexpected asset in draft.' }
+            if ($asset.name -cnotin $expected.Keys) { throw 'Unexpected asset in draft.' }
             Assert-ModLinkAsset $asset $asset.name $expected[$asset.name]
         }
     }
@@ -110,7 +121,7 @@ function Publish-ModLinkRelease([string]$Commit, [version]$Version, [string]$Out
     }
     $ready=Invoke-ModLinkApi "/releases/$id"
     Assert-ReleaseDraft $ready
-    if ($ready.assets.Count -ne 2 -or ($expected.Keys | Where-Object { $ready.assets.name -cnotcontains $_ })) {
+    if ($ready.assets.Count -ne $expected.Count -or ($expected.Keys | Where-Object { $ready.assets.name -cnotcontains $_ })) {
         throw 'Release assets are incomplete.'
     }
     if (!(Test-ModLinkTarget $Commit $Version)) { return }

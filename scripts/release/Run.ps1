@@ -83,6 +83,10 @@ function Build-ModLinkRelease([string]$Work) {
     if ($pin -cne (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'key.sha256') -Raw).Trim()) { throw 'App update key changed.' }
     # The child has no release token. Use the exact pushed files, never the working tree.
     $builder=Join-Path $Work 'build.ps1'
+    $nsis=Join-Path $root '.local\nsis-3.13'
+    if (!$env:MODLINK_NSIS_DIR -and (Test-Path -LiteralPath "$nsis\Bin\makensis.exe")) {
+        $env:MODLINK_NSIS_DIR=$nsis
+    }
     & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -File $builder -SignUpdate |
         ForEach-Object { Write-ReleaseStatus $_ }
     if ($LASTEXITCODE -ne 0) { throw 'Build, tests or signature verification failed.' }

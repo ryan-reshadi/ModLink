@@ -19,7 +19,7 @@ Run this from the ModLink project root with the two public values from your regi
 .\build.ps1 -Test -Package -GitHubClientId '<public-client-id>' -GitHubAppSlug '<app-slug>'
 ```
 
-The resulting `out\ModLink-portable.zip` contains one executable. Publishers can use **Settings → Install GitHub App** and **Sign in** without copying credentials into the app. Each publisher authorizes the app for their own GitHub account. Players reading public releases skip this entirely.
+Packaging requires [NSIS 3.13](../README.md#build-and-test) and produces the Windows installer `out\ModLink-Setup.exe` and the optional portable copy `out\ModLink-portable.zip`. Publishers can use **Settings → Install GitHub App** and **Sign in** without copying credentials into the app. Each publisher authorizes the app for their own GitHub account. Players reading public releases skip this entirely.
 
 For development, use the two fields in **Settings** or the environment variables `MODLINK_GITHUB_CLIENT_ID` and `MODLINK_GITHUB_APP_SLUG`. Saved fields take precedence over environment variables and packaged defaults. To omit the packaged registration, run `.\build.ps1 -Test -Package -GitHubClientId '' -GitHubAppSlug ''`.
 

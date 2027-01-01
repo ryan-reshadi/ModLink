@@ -21,8 +21,12 @@ function Edit-TestFile([string]$Relative,[string]$Before,[string]$After) {
     Save-TestFile $Relative ($inputText.Replace($Before,$After))
 }
 
+$priorNsis=$env:MODLINK_NSIS_DIR
 Push-Location -LiteralPath $temp
 try {
+    if (!$priorNsis -and (Test-Path -LiteralPath "$root\.local\nsis-3.13\Bin\makensis.exe")) {
+        $env:MODLINK_NSIS_DIR=Join-Path $root '.local\nsis-3.13'
+    }
     Invoke-TestGit init -q --bare fake.git
     Invoke-TestGit init -q -b main w
     Set-Location -LiteralPath $repo
@@ -73,7 +77,9 @@ function Test-ModLinkTarget($Sha,$Version) {
 }
 function Publish-ModLinkRelease($Sha,$Version,$Output) {
     if (!(Test-ModLinkTarget $Sha $Version)) { throw 'Wrong target' }
-    if (!(Test-Path (Join-Path $Output 'ModLink-update.json'))) { throw 'No signed release' }
+    foreach ($file in 'ModLink-Setup.exe','ModLink-portable.zip','ModLink-update.json') {
+        if ((Get-Item -LiteralPath (Join-Path $Output $file)).Length -le 0) { throw "Missing release file $file" }
+    }
     Set-Content -LiteralPath '.git\fixture.tag' -Value "v$Version $Sha"
 }
 '@
@@ -115,6 +121,7 @@ function Publish-ModLinkRelease($Sha,$Version,$Output) {
     Write-Output $record
     Write-Output 'Passed offline Git push, isolated build, test-key signing, verification and simulated publication.'
 } finally {
+    $env:MODLINK_NSIS_DIR=$priorNsis
     Pop-Location
     if ([IO.Path]::GetDirectoryName($temp) -ceq $local.FullName -and [IO.Path]::GetFileName($temp) -cmatch '^h[a-f0-9]{5}$' -and
         !((Get-Item -LiteralPath $temp -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) -and

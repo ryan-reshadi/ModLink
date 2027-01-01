@@ -51,6 +51,6 @@ try {
             Signature = [Convert]::ToBase64String($sig)
         }
         [IO.File]::WriteAllText((Join-Path $root 'out\ModLink-update.json'), ($notice | ConvertTo-Json -Compress), [Text.Encoding]::ASCII)
-        Write-Host "Signed ModLink $version. Release both ModLink-update.json and ModLink-portable.zip."
+        Write-Host "Signed ModLink $version update. Release ModLink-Setup.exe, ModLink-update.json and ModLink-portable.zip."
     } finally { $rsa.Dispose() }
 } finally { $key.Dispose() }

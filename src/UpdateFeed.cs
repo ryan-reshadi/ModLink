@@ -20,7 +20,7 @@ namespace ModLink
 
     // App updates have their own pinned signing key. No pack, invite, profile,
     // publisher credential or downloaded metadata can supply a download URL.
-    internal sealed class UpdateFeed : IDisposable
+    internal sealed partial class UpdateFeed : IDisposable
     {
         const string Releases = "https://github.com/ryan-reshadi/ModLink/releases/";
         const string Metadata = "ModLink-update.json", Archive = "ModLink-portable.zip";

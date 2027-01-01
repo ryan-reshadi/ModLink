@@ -2,9 +2,20 @@
 
 ModLink updates one Minecraft Java profile that you choose. Your launcher keeps your account, installed game, loader and Play button. ModLink checks for pack updates only when you ask. It has no background service and does not install other packs.
 
+## Install ModLink for Windows
+
+1. Close any open copies of ModLink. Download and run [ModLink-Setup.exe](https://github.com/ryan-reshadi/ModLink/releases/latest/download/ModLink-Setup.exe).
+2. Select **Install**, then **Finish** to open ModLink. Next time, use the **ModLink** desktop icon or search for ModLink in the Start menu. You can delete the installer.
+
+If you already have a ModLink shortcut to a different copy, setup keeps it and names the new shortcut **ModLink (installed)**.
+
+If the release only offers a [portable ZIP](https://github.com/ryan-reshadi/ModLink/releases/latest/download/ModLink-portable.zip), choose **Extract All** and open `ModLink.exe` in a writable local folder. You can switch to setup later under the same Windows account. After checking your profile links in the installed app, you can delete the old portable copy.
+
+To uninstall, find **ModLink** under **Windows Settings → Apps** and choose **Uninstall**. Your Minecraft profiles and ModLink data in `%LOCALAPPDATA%\ModLink` stay on the computer.
+
 ## Updating the app
 
-If you have version 0.2.0, close it and replace `ModLink.exe` once with the copy from the [latest ZIP](https://github.com/ryan-reshadi/ModLink/releases/latest/download/ModLink-portable.zip). Extract it into a writable local folder before launching. Keep your shortcut and profile links.
+If you have version 0.2.0, upgrade once using setup or replace the portable executable with the latest extracted copy.
 
 From 0.3.0 onward, official builds check for a signed application update whenever you launch ModLink. Keep using the app while it checks. If it installs an update, the new version runs the next time you open it. You can still use local features offline. In **Settings**, turn off **Automatically update ModLink on launch** to opt out or choose **Check and install** to retry. If an update stays paused, close other copies and check that you can write to the folder.
 

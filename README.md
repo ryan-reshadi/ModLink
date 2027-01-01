@@ -2,7 +2,7 @@
 
 **Windows preview 0.3** · Publish a Minecraft Java pack from an existing profile, then install or update it in a friend’s preferred launcher.
 
-**[Download ModLink for Windows](https://github.com/ryan-reshadi/ModLink/releases/latest/download/ModLink-portable.zip)** · [Release notes and checksums](https://github.com/ryan-reshadi/ModLink/releases/latest)
+**[Download ModLink for Windows](https://github.com/ryan-reshadi/ModLink/releases/latest/download/ModLink-Setup.exe)** · [Portable ZIP](https://github.com/ryan-reshadi/ModLink/releases/latest/download/ModLink-portable.zip) · [Release notes and checksums](https://github.com/ryan-reshadi/ModLink/releases/latest)
 
 Players start with the [player guide](docs/PLAYER.md). The [pack management guide](docs/MANAGING.md) covers creator and player workflows in more detail. The [build plan](PLAN.md) covers release criteria. The [GitHub setup guide](docs/GITHUB.md) explains how one app registration can serve multiple publishers.
 
@@ -10,11 +10,13 @@ Players start with the [player guide](docs/PLAYER.md). The [pack management guid
 
 ## Start here
 
-Download `ModLink-portable.zip`, choose **Extract All** and run `ModLink.exe` from a writable local folder you want to keep. You can create a desktop shortcut in **Settings**. Players can use public invites without signing in to GitHub.
+Run **ModLink-Setup.exe** once. Setup installs ModLink for your Windows account, adds a desktop icon and a Start menu shortcut, and opens the app when you select **Finish**. You can then delete the downloaded installer. Players can use public invites without signing in to GitHub.
 
-**Upgrading from 0.2.0?** Close ModLink and replace the executable once with the latest download. Keep your local app data. Starting with 0.3.0, official builds check GitHub on launch, verify signed updates and install them for the next time you open the app. **Settings** lets you turn automatic updates off or choose **Check and install**. Modpacks still update only when requested.
+**Portable option.** If setup is unavailable or you prefer a portable copy, choose **Extract All** on `ModLink-portable.zip` and run `ModLink.exe` from a writable folder you want to keep. To switch to the installed app, close the portable copy and run setup under the same Windows account. Your profile links and preferences carry over.
 
-ModLink requires Windows with .NET Framework 4.8. The executable has no Windows Authenticode signature. Use a build from someone you trust. It runs with normal user permissions and needs write access to the selected game folder and your local app data.
+Version 0.2.0 needs a one-time manual upgrade. From 0.3.0 onward, official builds check GitHub on launch, verify signed updates and install them for the next time you open the app. **Settings** lets you turn automatic updates off or choose **Check and install**. Modpacks still update only when requested.
+
+ModLink requires Windows with .NET Framework 4.8. The installer and app have no Windows Authenticode signature. Use a build from someone you trust. ModLink runs with normal user permissions and needs write access to the selected game folder and your local app data.
 
 For a first trial, use disposable profiles. Automated checks cover generated CurseForge, Prism Launcher and Modrinth fixtures. A live test verified GitHub sign-in, publication of a signed mod list and anonymous download. Native launcher imports and handoffs still need validation.
 
@@ -48,6 +50,7 @@ An entirely local install works when the required files are already present, bun
 
 ## What changes on the computer
 
+- Setup puts the app in `%LOCALAPPDATA%\Programs\ModLink`. Uninstalling ModLink through **Windows Settings → Apps** leaves game profiles and `%LOCALAPPDATA%\ModLink` intact.
 - Only the selected profile is checked on request. There is no background service, startup task, pack catalogue or automatic download for other profiles.
 - The updater stages changes, verifies file sizes and SHA-256 hashes and records a recovery journal. Small shared files travel in compressed groups. Only changed files are written into the profile. The updater removes a file only if a previously accepted release managed it and its contents still match. **Recover interrupted update** handles a pending transaction with Minecraft closed.
 - ModLink excludes `options.txt`, saves, screenshots, logs, launcher metadata, `mods/.connector` and `config/craftedcore/cache`. An existing broken cache is left alone. Exclusions cannot detect every mod-specific personal preference, so review shared files carefully.
@@ -58,13 +61,19 @@ An entirely local install works when the required files are already present, bun
 
 ## Build and test
 
-Developers need Windows, PowerShell, a .NET SDK supporting C# 10 and the .NET Framework 4.8 targeting pack. Run from the project root.
+Developers need Windows, PowerShell, a .NET SDK supporting C# 10 and the .NET Framework 4.8 targeting pack. For `-Package` or `-SignUpdate`, also set up [NSIS 3.13](https://downloads.sourceforge.net/project/nsis/NSIS%203/3.13/nsis-3.13.zip). Extract the ZIP into `.local` so the compiler is at `.local\nsis-3.13\Bin\makensis.exe`. Alternatively, put `makensis.exe` on `PATH` or point `$env:MODLINK_NSIS_DIR` to the NSIS folder containing `Bin\makensis.exe`.
+
+NSIS ZIP SHA-256 `BA63DFFC4410EE89193E1CB5A41989991BD77C61068DA17E3156D136B7B0B3D8`
+
+Run from the project root.
 
 ```powershell
 .\build.ps1 -Test -Package
 ```
 
-The script uses the installed compiler and framework assemblies. It produces `out\ModLink.exe`, `out\ModLink-portable.zip`, the test runner and rendered UI previews. The ZIP contains only the executable. No external package restore is required.
+The script builds `out\ModLink-Setup.exe`, `out\ModLink.exe`, `out\ModLink-portable.zip`, the test runner and rendered UI previews without downloading dependencies. The ZIP contains only the executable.
+
+With both `-Test` and `-Package`, the build also runs a silent install, repair and uninstall with temporary shortcut folders and a disposable Windows registry entry. The regular installer always targets the current Windows account.
 
 The nine suites cover policy and signing, launcher metadata and Modrinth matching, transactional pack updates, simulated GitHub HTTP, cross-launcher releases, grouped assets, the app update feed, executable replacement and desktop interaction. They use temporary fixtures under `out`, with no real Minecraft instance, personal account or public upload. The desktop tests also load the built executable’s WPF window without displaying it. An opt-in [offline rehearsal](docs/MANAGING.md#testing-a-profile-locally) exercises a real source profile in an isolated copy.
 

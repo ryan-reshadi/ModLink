@@ -1,6 +1,6 @@
 # Managing a pack with ModLink
 
-The same portable Windows application has two roles. The publisher prepares releases from an editable launcher profile. Players apply them to a profile they choose. Each person keeps their launcher and Minecraft account.
+The same [Windows app](PLAYER.md#install-modlink-for-windows) has two roles. The publisher prepares releases from an editable launcher profile. Players apply them to a profile they choose. Each person keeps their launcher and Minecraft account.
 
 ## What lives where
 
@@ -9,6 +9,7 @@ The same portable Windows application has two roles. The publisher prepares rele
 | ModLink code repository | App source, tests, build script and documentation | App maintainers |
 | Publisher’s Minecraft profile | Working mods, scripts and configurations | The pack creator |
 | Local release folder or separate public GitHub repository per pack | Signed `pack.json`, selected bundled assets, version and mod references | Players |
+| `%LOCALAPPDATA%\Programs\ModLink` | Installed app and uninstaller | Windows users who run setup |
 | `%LOCALAPPDATA%\ModLink` | Selected profiles, trusted publisher keys, release selections and protected publisher credentials | Only that Windows user |
 
 A code push updates the application source. A **pack release** changes the files that players can review and install. A **signed app release** updates the program itself. All three have separate workflows.
@@ -58,11 +59,11 @@ A code push updates the application source. A **pack release** changes the files
 
 Keep the original Windows account and its protected publisher key. Copying the executable to a new computer does not migrate the publisher identity. Avoid deleting the local data directory during an upgrade.
 
-From the project root, run `.\build.ps1 -Test -Package` for a development build with app updates disabled. Use `-Official` only to build a client that follows the official ModLink releases. Keep the test runner, signing keys, local reports, account data and live profile folders private.
+Set up [NSIS 3.13 and the build tools](../README.md#build-and-test). From the project root, run `.\build.ps1 -Test -Package` for a development build with app updates disabled. Use `-Official` only to build a client that follows the official ModLink releases. Keep the test runner, signing keys, local reports, account data and live profile folders private.
 
 ### Publishing an app update
 
-On the configured Windows release checkout, commit your reviewed app changes. When you're ready to ship, run this from the project root on `main`.
+On the configured Windows release checkout, commit your reviewed app changes. **Before the first release with setup**, run `.\scripts\AppReleases.ps1 -Enable` on `main` to refresh the private worker so it uploads the installer. When you're ready to ship, run this from the project root on `main`.
 
 ```powershell
 .\scripts\Set-AppVersion.ps1 patch
@@ -73,7 +74,7 @@ git push origin main
 
 The version command updates all three version fields. It also accepts `minor`, `major` or an explicit higher version like `0.4.0`. Add `-WhatIf` to preview the change. You can include the version change in the same commit as the feature.
 
-The checkout's pre-push hook starts a short-lived Windows worker when the outgoing version increases. It waits for Git to record a successful push and checks the exact main commit on GitHub. It exports that commit to a temporary directory, builds it, runs the tests and signs the update. It creates a draft, verifies the two uploaded hashes and rechecks main before making the release **Latest**. It then tests the anonymous download against the build. The [permanent download](https://github.com/ryan-reshadi/ModLink/releases/latest/download/ModLink-portable.zip) and existing update clients follow that release.
+The checkout's pre-push hook starts a short-lived Windows worker when the outgoing version increases. It waits for Git to record a successful push and checks the exact main commit on GitHub. It exports that commit to a temporary directory, builds it, runs the tests and signs the update. It creates a draft, verifies the hashes of all three uploads and rechecks main before making the release **Latest**. It then tests the anonymous download against the build. New users get the [Windows installer](https://github.com/ryan-reshadi/ModLink/releases/latest/download/ModLink-Setup.exe). Installed and portable clients both use the update metadata and portable ZIP.
 
 **The push can finish before the release.** Keep this machine awake and stay on the pushed main commit until the status says “Published and verified”. You can keep editing locally. Check with `.\scripts\AppReleases.ps1` or read `.git\modlink-release\last.log`. An ordinary code push, a branch or tag push, a fetch and a modpack release do not trigger an app release.
 
@@ -94,13 +95,13 @@ To test the automation without publishing, run `.\tests\Set-AppVersion.Tests.ps1
 
 ### Manual fallback
 
-From the reviewed release commit, run `.\build.ps1 -SignUpdate`. Create a draft for the exact commit with tag `vX.Y.Z` matching the product version. Attach `out\ModLink-portable.zip` and `out\ModLink-update.json` unchanged as separate assets. Publish as **Latest** and run `.\out\Tests.exe --verify-published-update`. GitHub excludes prereleases from the [latest release link](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases).
+From the reviewed release commit, run `.\build.ps1 -SignUpdate`. Create a draft for the exact commit with tag `vX.Y.Z` matching the product version. Attach `out\ModLink-Setup.exe`, `out\ModLink-portable.zip` and `out\ModLink-update.json` unchanged as separate assets. Link to setup first in the release notes. Publish as **Latest** and run `.\out\Tests.exe --verify-published-update`. GitHub excludes prereleases from the [latest release link](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases).
 
 ### App signing and recovery
 
 Only the release maintainer needs the Windows user key `ModLink.AppUpdates.v1`. It lives in the Windows software key store and is non-exportable. The repository contains its public verification key in `src/UpdateKey.txt`. The GitHub App and pack signing keys cannot authorize app updates. Losing the release account or its key would require a new trusted download for players. The initialization script is for first setup only and refuses to silently replace an existing public key.
 
-Official builds check GitHub anonymously once per launch. A newer signed version triggers a download from its specific tag. ModLink checks the archive and executable hashes and the app identity before replacing its own file. It keeps a temporary sibling backup and receipt until the new version opens successfully. If Windows blocks a replacement, close other copies, check the folder permissions and retry from **Settings**. To recover manually, extract the latest official ZIP into a fresh writable folder. Keep the local app data and update the shortcut path if needed.
+Official builds check GitHub anonymously once per launch. A newer signed version triggers a download from its specific tag. ModLink checks the archive and executable hashes and the app identity before replacing its own file. It keeps a temporary sibling backup and receipt until the new version opens successfully. If Windows blocks a replacement, close other copies, check the folder permissions and retry from **Settings**. To recover manually, run the latest setup again or extract the latest portable ZIP into a fresh writable folder. Keep the local app data and update the shortcut path if needed.
 
 ### Testing a profile locally
 

@@ -14,6 +14,20 @@ using System.Web.Script.Serialization;
 
 namespace ModLink
 {
+    // Only the test runner fetches an installer. Reuse the feed's anonymous,
+    // bounded downloader without exposing a general download API to the app.
+    internal sealed partial class UpdateFeed
+    {
+        internal void VerifyPublishedSetup(Version version, byte[] expected)
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+            string address = Releases + "download/v" + version.ToString(3) + "/ModLink-Setup.exe";
+            var actual = DownloadAsync(address, expected.Length, false, timeout.Token).GetAwaiter().GetResult();
+            if (!actual.SequenceEqual(expected))
+                throw new InvalidDataException("Published installer differs from the tested installer.");
+        }
+    }
+
     internal static class UpdateFeedTests
     {
         const string Base = "https://github.com/ryan-reshadi/ModLink/releases/";
@@ -54,7 +68,7 @@ namespace ModLink
             new HttpResponseMessage(HttpStatusCode.Redirect) { Headers = { Location = new Uri(target, UriKind.RelativeOrAbsolute) } };
 
         // Test the actual package using the public key embedded in the executable.
-        // The live variant only reads the public feed. It never executes a download.
+        // The live variant reads the public assets without executing downloads.
         internal static void VerifyRelease(string bin, bool live)
         {
             string path = Path.Combine(bin, "ModLink.exe");
@@ -70,7 +84,9 @@ namespace ModLink
             var update = feed.CheckAsync(new Version(0,0,0), CancellationToken.None).GetAwaiter().GetResult();
             if (update == null || update.Version != version || Files.Digest(update.Executable) != Files.Hash(path))
                 throw new InvalidDataException("Signed update differs from the tested executable.");
-            Console.WriteLine("Verified " + (live ? "published" : "local") + " update to ModLink " + version + ".");
+            if (live)
+                feed.VerifyPublishedSetup(version, File.ReadAllBytes(Path.Combine(bin, "ModLink-Setup.exe")));
+            Console.WriteLine("Verified " + (live ? "published installer and update" : "local update") + " for ModLink " + version + ".");
         }
 
         static byte[] Package(byte[] data, params string[] names)
@@ -129,6 +145,20 @@ namespace ModLink
             Check(success.Requests.SequenceEqual(new[] { Latest, "https://github.com" + manifestPath, cdn, Zip,
                 "https://objects.githubusercontent.com/zip" }), "anonymous latest and version-pinned URLs");
             Check(update.Version == new Version(0, 10, 0) && update.Executable.SequenceEqual(exe), "verified upgrade");
+            byte[] setup = Encoding.UTF8.GetBytes("Synthetic ModLink installer.");
+            var installer = new Transport(Redirect(cdn), Bytes(setup));
+            using (var feed = new UpdateFeed(pin, installer)) feed.VerifyPublishedSetup(update.Version, setup);
+            Check(installer.Requests.SequenceEqual(new[] { Base + "download/v0.10.0/ModLink-Setup.exe", cdn }),
+                "anonymous version-pinned installer verification");
+            byte[] changedSetup = (byte[])setup.Clone();
+            changedSetup[0] ^= 1;
+            using (var feed = new UpdateFeed(pin, new Transport(Bytes(changedSetup))))
+            {
+                bool rejected = false;
+                try { feed.VerifyPublishedSetup(update.Version, setup); }
+                catch (InvalidDataException) { rejected = true; }
+                Check(rejected, "rejection of altered installer");
+            }
             foreach (var version in new[] { "0.9.1", "0.9.0" })
                 Check(RunCheck(new Transport(Bytes(Metadata(version)))) == null, "no download for existing or older app");
             Check(RunCheck(new Transport(new HttpResponseMessage(HttpStatusCode.NotFound))) == null, "legacy release");

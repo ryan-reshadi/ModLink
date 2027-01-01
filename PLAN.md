@@ -6,7 +6,7 @@ ModLink is a small Windows companion for sharing Minecraft Java packs between fr
 
 ## Product decisions
 
-- Ship one portable app with **Play** and **Publish** views. Target a download under 5 MB with .NET Framework 4.8 and WPF. Run at normal user privileges. Make a personal shortcut optional. No service, startup task, global pack catalogue or scheduled downloads.
+- Ship one app with **Play** and **Publish** views. Default to a per-user Windows installer with desktop and Start menu shortcuts. Keep a portable ZIP available. Target a download under 5 MB with .NET Framework 4.8 and WPF. Run at normal user privileges. No service, startup task, global pack catalogue or scheduled downloads.
 - Keep source, documentation, test profiles, build outputs and development state in this repository. Use generated profiles for tests. Never run a test against a live game or publish real data as a test.
 - Keep hosting at $0 for normal friend groups. Each publisher owns a GitHub repository per pack. Build releases locally and upload them directly to GitHub Releases. Also support signing, sharing and applying a local release folder with no account or internet connection.
 - Public GitHub releases are discoverable. Label the audience before upload. A short invite like `owner/pack-name` identifies the repository directly. Players need no GitHub account for public packs. Defer genuinely private hosted packs until read-only access is available. Never give players a publisher credential.
@@ -50,7 +50,7 @@ ModLink is a small Windows companion for sharing Minecraft Java packs between fr
 | 2 | Publisher and profile adapters | Inventory synthetic profiles across launchers. Verify exclusions, manual sources and exact published assets. |
 | 3 | Updater and local tracking | Install into an empty test instance, update an existing one, retry, repair and unlink. Prove keybinds, cache, unrelated mods and another profile stay untouched. Test conflicts, failed downloads and rollback. |
 | 4 | GitHub provider | Exercise authorization, repository creation, release visibility, failure and anonymous download with simulated HTTP. Document configuration and distinguish live account tests. |
-| 5 | Desktop integration | Build a portable EXE and test both workflows. Check responsive layout, keyboard access, first-run guidance, clear errors and release size. |
+| 5 | Desktop integration | Build the installer and portable ZIP. Check setup, shortcuts and uninstall while preserving local data and game profiles. Test both workflows, responsive layout, keyboard access, first-run guidance, clear errors and release size. |
 | 6 | Release readiness | Test sign-in with a registered GitHub App, controlled live releases and actual launcher handoffs on disposable profiles. Record remaining manual checks, provider limitations and signing status before public distribution. |
 
 ## Preview verification

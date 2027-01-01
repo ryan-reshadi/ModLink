@@ -219,7 +219,7 @@ namespace ModLink
                     }),ct);
                     Settings();Status("Connected to GitHub as "+login+".");
                 },true),Btn("Sign out",()=>{git.SignOut();Settings();Status("Local GitHub session removed.");})),code));
-            Add(Box(Text("Portable app",17,White,true),Text("You can keep this executable wherever you want. The optional shortcut points to its current location. No service runs in the background.",13),
+            Add(Box(Text("Desktop shortcut",17,White,true),Text("Setup adds ModLink to your desktop and Start menu. You can recreate a missing desktop shortcut here or add one for a portable copy.",13),
                 Row(Btn("Create desktop shortcut",CreateShortcut))));
             Add(Text("Local data",16,White,true));Add(Text(state,13));
             Add(Text("This folder holds your profile links, publishing choices and Windows-protected signing key. Keep it private and preserve it to sign future releases.",13));

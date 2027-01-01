@@ -3,10 +3,31 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 . (Join-Path $root 'scripts\release\GitHub.ps1')
 $fixture = Join-Path $root ('out\release-' + [guid]::NewGuid().ToString('N'))
-$files = @('ModLink-portable.zip','ModLink-update.json')
+$files = @('ModLink-Setup.exe','ModLink-portable.zip','ModLink-update.json')
 $sourceCommit = 'a' * 40
 $otherCommit = 'b' * 40
 $checks = 0
+
+# Exercise the upload allowlist before replacing the API helper with a fake.
+function Invoke-RestMethod {
+    param($Uri, $Method, $InFile, $ContentType)
+    if ($Uri -cne 'https://uploads.github.com/repos/ryan-reshadi/ModLink/releases/123/assets?name=ModLink-Setup.exe' -or
+        $Method -cne 'POST' -or $InFile -cne 'ModLink-Setup.exe' -or $ContentType -cne 'application/octet-stream') {
+        throw 'Unexpected setup upload request'
+    }
+    return 'accepted'
+}
+if ((Invoke-ModLinkApi '/releases/123' POST -File 'ModLink-Setup.exe') -cne 'accepted') { throw 'Setup upload rejected' }
+$checks++
+foreach ($unexpected in 'ModLink.exe','modlink-setup.exe') {
+    try {
+        Invoke-ModLinkApi '/releases/123' POST -File $unexpected
+        throw 'Unexpected file allowed'
+    } catch {
+        if ($_.Exception.Message -cne 'Unexpected asset upload.') { throw }
+    }
+    $checks++
+}
 
 function Reset-Fixture([string]$Fault='') {
     $script:fake = @{
@@ -57,14 +78,14 @@ function Invoke-ModLinkApi {
             $fake.Reviewed=$true
             switch ($fake.Fault) {
                 'extra' { $fake.Draft.assets += [pscustomobject]@{name='extra.txt'} }
-                'missing' { $fake.Draft.assets = @($fake.Draft.assets[0]) }
-                'changed' { $fake.Draft.assets[0].digest='sha256:changed' }
+                'missing' { $fake.Draft.assets = @($fake.Draft.assets | Where-Object name -cne 'ModLink-Setup.exe') }
+                'changed' { ($fake.Draft.assets | Where-Object name -ceq 'ModLink-Setup.exe').digest='sha256:changed' }
             }
             return $fake.Draft
         }
         'PATCH /releases/123' {
             $fake.Patches++
-            if (!$fake.Reviewed -or $fake.HeadReads -lt 2 -or $fake.Draft.assets.Count -ne 2 -or
+            if (!$fake.Reviewed -or $fake.HeadReads -lt 2 -or $fake.Draft.assets.Count -ne $files.Count -or
                 $Body.draft -ne $false -or $Body.prerelease -ne $false -or $Body.make_latest -cne 'true') {
                 throw 'Early or incorrect publish request'
             }
@@ -89,8 +110,18 @@ function Assert-Blocked([string]$Reason) {
     $script:checks++
 }
 function Assert-Published {
-    if ($fake.Patches -ne 1 -or $fake.Created -ne 1 -or $fake.Uploaded.Count -ne 2 -or
+    if ($fake.Patches -ne 1 -or $fake.Created -ne 1 -or $fake.Uploaded.Count -ne $files.Count -or
         $fake.Latest -cne 'v0.3.10' -or $fake.Tag -cne $sourceCommit) { throw 'Incorrect release state' }
+    $download='https://github.com/ryan-reshadi/ModLink/releases/download/v0.3.10'
+    if (!$fake.Draft.body.StartsWith("**[Download ModLink for Windows]($download/ModLink-Setup.exe)**")) {
+        throw 'The installer must be the primary download'
+    }
+    foreach ($name in 'ModLink-Setup.exe','ModLink-portable.zip') {
+        $hash=(Get-FileHash -LiteralPath (Join-Path $fixture $name)).Hash.ToLowerInvariant()
+        if (!$fake.Draft.body.Contains("($download/$name)") -or !$fake.Draft.body.Contains("$name SHA-256 $hash")) {
+            throw "Missing download or checksum for $name"
+        }
+    }
     $script:checks++
 }
 
@@ -108,9 +139,9 @@ try {
     Invoke-Rehearsal
     Assert-Published
     Reset-Fixture digest
-    Assert-Blocked 'differs from the signed build'
+    Assert-Blocked 'differs from the local build'
     Reset-Fixture changed
-    Assert-Blocked 'differs from the signed build'
+    Assert-Blocked 'differs from the local build'
     Reset-Fixture extra
     Assert-Blocked 'Unexpected asset'
     Reset-Fixture missing

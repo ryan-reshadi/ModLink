@@ -109,6 +109,44 @@ if ($Package) {
         if ($digest -ne (Get-FileHash -LiteralPath $binary -Algorithm SHA256).Hash) { throw 'Archive verification failed.' }
     } finally { $zip.Dispose() }
     Write-Host "Verified out\ModLink-portable.zip ($((Get-Item -LiteralPath $archive).Length) bytes)"
+
+    $nsis = Join-Path $PSScriptRoot '.local\nsis-3.13'
+    if ($env:MODLINK_NSIS_DIR) { $nsis = $env:MODLINK_NSIS_DIR }
+    $maker = Join-Path $nsis 'Bin\makensis.exe'
+    if (!(Test-Path -LiteralPath $maker -PathType Leaf) -and !$env:MODLINK_NSIS_DIR) {
+        $maker = (Get-Command makensis.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source
+    }
+    if (!$maker -or !(Test-Path -LiteralPath $maker -PathType Leaf) -or (& $maker /VERSION) -cne 'v3.13') {
+        throw 'Packaging requires NSIS 3.13. Set MODLINK_NSIS_DIR to its extracted directory or put makensis.exe on PATH.'
+    }
+
+    # Reuse the application artwork on both wizard pages.
+    Add-Type -AssemblyName PresentationCore
+    $decoder = [Windows.Media.Imaging.IconBitmapDecoder]::new([uri](Join-Path $PSScriptRoot 'src\ModLink.ico'),'None','OnLoad')
+    $icon = $decoder.Frames | Where-Object PixelWidth -EQ 128 | Select-Object -First 1
+    if (!$icon) { throw 'Missing 128px ModLink icon.' }
+    $art = [Windows.Media.Imaging.RenderTargetBitmap]::new(164,314,96,96,[Windows.Media.PixelFormats]::Pbgra32)
+    $visual = [Windows.Media.DrawingVisual]::new()
+    $drawing = $visual.RenderOpen()
+    try {
+        $drawing.DrawRectangle([Windows.Media.SolidColorBrush]::new([Windows.Media.Color]::FromRgb(23,29,36)),$null,[Windows.Rect]::new(0,0,164,314))
+        $drawing.DrawImage($icon,[Windows.Rect]::new(18,93,128,128))
+    } finally { $drawing.Close() }
+    $art.Render($visual)
+    $bmp = [Windows.Media.Imaging.BmpBitmapEncoder]::new()
+    $bmp.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create($art))
+    $stream = [IO.File]::Create((Join-Path $out 'wizard.bmp'))
+    try { $bmp.Save($stream) } finally { $stream.Dispose() }
+    $version = (Get-Item -LiteralPath $binary).VersionInfo.ProductVersion
+    if ($version -cnotmatch '^\d+\.\d+\.\d+$') { throw 'Invalid ModLink version.' }
+    & $maker /NOCONFIG /V2 /WX "/DAPP_VERSION=$version" src\Setup.nsi
+    if ($LASTEXITCODE -ne 0) { throw 'ModLink installer compilation failed.' }
+    $setup = Get-Item -LiteralPath (Join-Path $out 'ModLink-Setup.exe')
+    if ($setup.VersionInfo.ProductVersion -cne $version -or $setup.Length -gt 5MB) { throw 'Unexpected installer version or size.' }
+    Write-Host "Built out\ModLink-Setup.exe ($($setup.Length) bytes)"
+    if ($Test) {
+        & (Join-Path $PSScriptRoot 'tests\Setup.Tests.ps1') -Compiler $maker -Version $version
+    }
     if ($SignUpdate) {
         & (Join-Path $PSScriptRoot 'scripts\Sign-AppUpdate.ps1')
         & "$out\Tests.exe" --verify-update
