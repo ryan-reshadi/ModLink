@@ -289,10 +289,13 @@ namespace ModLink
             Check(((Selection)filtered.Items[0]).Include,"opt into new files from the filtered list");
             var localRules=PublishRules.Folder(state,profile);
             const string script="kubejs/server_scripts/entry.js";
+            const string newScript="kubejs/server_scripts/round.js";
             Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(game,script)));
             File.WriteAllText(Path.Combine(game,script),"localOnly();\nstart();\n");
+            File.WriteAllText(Path.Combine(game,newScript),"localOnly();\n");
             Json.Write(Path.Combine(localRules,"rules.json"),new PublishRules {
                 PackId="lake",HelperPath="mods/helper.jar",HelperHash=Files.Key("local helper"),
+                AutoIncludeKubeJsScripts=true,
                 ApprovedJarHashes=new List<string>{Files.Key("synthetic long mod")},
                 DependencyPath="mods/lantern.jar",DependencyHash=Files.Key("synthetic"),
                 ScriptPath=script,ExcludeFolder="kubejs/assets/generated/",RejectText=new List<string>{"localOnly"},
@@ -308,12 +311,19 @@ namespace ModLink
             Check(customBoxes.Count==2 && customBoxes.All(c=>c.IsChecked==true) && customBoxes[0].IsEnabled &&
                 !customBoxes[1].IsEnabled && custom.SourceHelp.Contains("automatically"),"custom mod is automatically bundled");
             Check(Descend(panel).OfType<TextBlock>().Any(t=>t.Text.Contains("1 custom mod bundled automatically")),"custom bundle count");
+            var addedScript=protectedList.Items.Cast<Selection>().Single(s=>s.Path==newScript);
+            Check(addedScript.Include && addedScript.Bundle && addedScript.CanSelect && !addedScript.CanBundle &&
+                Descend(panel).OfType<TextBlock>().Any(t=>t.Text.Contains("New KubeJS scripts start selected")),"new KubeJS script selected");
             Click("Clear visible");
             Check(protectedList.Items.Cast<Selection>().Count(s=>s.Include)==3,"bulk clearing retains required rows");
             var helperItem=(ListBoxItem)protectedList.ItemContainerGenerator.ContainerFromIndex(0);
             var fixedBoxes=Descend(helperItem).OfType<CheckBox>().ToList();
             Check(fixedBoxes.Count==2 && fixedBoxes.All(c=>c.IsChecked==true && !c.IsEnabled),"protected helper is locked");
             Click("Select visible");
+            Click("Review release");Wait();
+            Check(d.Get<TextBlock>("Status").Text.Contains(newScript) && Descend(panel).Contains(protectedList),
+                "privacy check identifies the script before review and allows editing");
+            addedScript.Include=false;
             Click("Review release");Wait();Render("protected-review");
             Check(Descend(panel).OfType<TextBlock>().Any(t=>t.Text.Contains("Automatically bundled") &&
                 t.Text.Contains(Path.GetFileName(longMod))),"review shows custom JAR");

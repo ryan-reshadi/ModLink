@@ -144,7 +144,10 @@ namespace ModLink
                 Link("owned",11);Link("external",12);Link("pinned",13);
                 return Publisher.SelectFiles(root,host,Publisher.Previous(root,host),files);
             }
+            const string omitted="kubejs/client_scripts/omitted.js";
+            Write(Host(omitted),"debug();");
             var mods=ScanMods();
+            Check(!mods.Single(r=>r.Path==omitted).Include,"new scripts require opt-in");
             Selection Mod(string name)=>mods.Single(r=>r.Path=="mods/"+name);
             bool Automatic(Selection r)=>r.CustomJar && r.Include && r.CanSelect && r.Bundle && !r.CanBundle;
             Check(Automatic(Mod(local)) && Automatic(Mod("owned.jar")) && Automatic(Mod("pinned.jar")),
@@ -171,6 +174,32 @@ namespace ModLink
             Write(Host("mods/"+local),"edited");
             mods=ScanMods();
             Check(!Mod(local).Bundle && !Mod(local).CustomJar,"prior approval does not follow a replaced file");
+
+            rules.AutoIncludeKubeJsScripts=true;
+            Json.Write(config,rules);
+            const string optional="kubejs/server_scripts/optional.js",data="kubejs/data/demo/new.json";
+            var scripts=new[]{"kubejs/client_scripts/display.js","kubejs/startup_scripts/items.js",
+                "kubejs/server_scripts/games/round.js"};
+            foreach(string path in scripts)Write(Host(path),"play();");
+            Write(Path.Combine(player.Root,scripts[0]),"play();");
+            Check(!Publisher.SelectFiles(root,player,Publisher.Previous(root,player),Profiles.Inventory(player))
+                .Single(r=>r.Path==scripts[0]).Include,"unconfigured profile still leaves scripts unselected");
+            Write(Host(data),"{}");Write(Host(optional),"ADMINONLY();");
+            var selections=ScanMods();
+            Selection Row(string path)=>selections.Single(r=>r.Path==path);
+            Check(scripts.Concat(new[]{optional}).Select(Row).All(r=>r.Include && r.Bundle && r.CanSelect) &&
+                !Row(omitted).Include && !Row(data).Include,"only unseen scripts default to included and bundled");
+            Reject(()=>Export(Prepare(selections,5)),"private text in an automatically selected script");
+            Row(optional).Include=false;
+            var release=Prepare(selections,5);
+            var published=Signing.Open(Path.Combine(Export(release),"pack.json")).Manifest;
+            Check(scripts.All(path=>published.Files.Any(f=>f.Path==path && f.Source=="asset" && f.Sha256==Files.Key("play();"))) &&
+                published.Files.Single(f=>f.Path==script).Sha256==Files.Key("newPublic();\n"+clean) &&
+                !published.Files.Any(f=>f.Path==optional || f.Path==omitted || f.Path==data),"signed scripts retain privacy filters");
+            Publisher.Save(root,host,release,"tester/demo",selections);
+            selections=ScanMods();
+            Check(!Row(optional).Include && !Row(omitted).Include && scripts.Select(Row).All(r=>r.Include && r.Bundle),
+                "script selections and explicit exclusions survive the next scan");
             Directory.Move(folder,folder+"-offline");
             Reject(()=>Scan(),"lost rule directory after publishing");
             Console.WriteLine("Publisher rule checks passed: "+checks);

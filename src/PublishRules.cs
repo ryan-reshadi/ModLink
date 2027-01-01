@@ -21,6 +21,7 @@ namespace ModLink
         public string ScriptPath { get; set; }
         public List<PrivateBlock> PrivateBlocks { get; set; }
         public List<string> RejectText { get; set; }
+        public bool AutoIncludeKubeJsScripts { get; set; }
         public string CustomBuildRoot { get; set; }
         public List<string> ApprovedJarHashes { get; set; }
         public List<int> OwnedCurseForgeProjects { get; set; }
@@ -170,9 +171,18 @@ namespace ModLink
             Require(rows.Any(row=>Paths.Equals(row.Path,ScriptPath)) && rows.Any(row=>Paths.Equals(row.Path,DependencyPath)),
                 "Check the required script and helper dependency.");
             rows.Insert(0,new Selection{File=new Candidate{Path=HelperPath,Size=outputs[HelperPath].Length}});
+            // Use the same history as "Show only new files" so a deliberately
+            // omitted script stays out on subsequent releases.
+            var added=AutoIncludeKubeJsScripts ? Publisher.NewFiles(prior,rows) : null;
             foreach(var row in rows)
             {
                 if(outputs.TryGetValue(row.Path,out byte[] bytes))row.SetReleaseCopy(bytes);
+                // Policy.CheckPath admits JavaScript only in KubeJS's three script trees.
+                else if(added!=null && added.Contains(row.Path) && row.Path.EndsWith(".js",StringComparison.OrdinalIgnoreCase))
+                {
+                    row.NewScript=true;
+                    row.Include=true;
+                }
                 if(Paths.Equals(row.Path,DependencyPath))
                 {
                     row.File.MatchedHash=DependencyHash;
@@ -196,7 +206,8 @@ namespace ModLink
             {
                 token.ThrowIfCancellationRequested();
                 string path=Policy.Destination(profile.Root,f.Path);
-                Require(!File.ReadLines(path,Utf8).Any(ContainsPrivateText),"Private content found in "+f.Path+".");
+                Require(!File.ReadLines(path,Utf8).Any(ContainsPrivateText),
+                    "Private content found in "+f.Path+". Deselect the file or remove the private content and scan again.");
             }
         }
 

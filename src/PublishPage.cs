@@ -56,6 +56,8 @@ namespace ModLink
             var count=Add(Text("",14,Mint,true));
             if(choices.Any(r=>r.Required))
                 Add(Text("Profile rules lock required files, bundle the helper and remove private script blocks from the release copy.",13,Mint));
+            if(choices.Any(r=>r.NewScript))
+                Add(Text("New KubeJS scripts start selected. Use the new files filter to review them or leave a script out.",13,Mint));
             var filter=Field("Filter by path");filter.ToolTip="Filter by path";
             var list=new ListBox{Height=198,ItemTemplate=(DataTemplate)Window.FindResource("FileRow"),Margin=Gap()};
             AutomationProperties.SetName(list,"Files in the release");
@@ -109,7 +111,12 @@ namespace ModLink
                 string packId=id.Text.Trim(),title=name.Text.Trim(),creator=author.Text.Trim(),changes=notes.Text.Trim();
                 if(!Policy.ValidId(packId))throw new InvalidOperationException("Use 3–64 lowercase letters, digits or hyphens, starting with a letter or digit.");
                 if(Blank(creator)||Blank(title)||!choices.Any(f=>f.Include))throw new InvalidOperationException("Enter a pack name and publisher, then choose files.");
-                var m=await Task.Run(()=>Publisher.Prepare(checkedProfile,packId,title,creator,version,changes,choices,ct,prior.Last),ct);
+                var m=await Task.Run(()=>{
+                    var prepared=Publisher.Prepare(checkedProfile,packId,title,creator,version,changes,choices,ct,prior.Last);
+                    // Show privacy problems while the selection can still be edited. Export checks again.
+                    if(prepared.RequiresRules)Publisher.CheckRules(state,checkedProfile,prepared,ct);
+                    return prepared;
+                },ct);
                 ReviewRelease(p,choices,prior,m);
             },true), AsyncBtn("Match on Modrinth","Looking up exact file matches…",async ct=>{
                 var mods=choices.Where(c=>c.Include&&!c.Bundle&&c.Path.StartsWith("mods/",StringComparison.OrdinalIgnoreCase)).Select(c=>c.File).ToList();

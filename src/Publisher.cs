@@ -12,7 +12,7 @@ namespace ModLink
         public Manifest Last { get; set; }
         public string Invite { get; set; }
         public List<string> SkippedMods { get; set; }
-        // Local only. A new script or config needs review before joining a release.
+        // Local only. Distinguish new files from ones the publisher left out.
         public List<string> SeenPaths { get; set; }
         // Keep verified builds recognizable even after the next build replaces them on disk.
         public List<string> CustomBuildHashes { get; set; }
@@ -37,8 +37,9 @@ namespace ModLink
         internal bool Required { get; set; }
         internal bool CustomJar { get; set; }
         internal bool LocalBuild { get; set; }
+        internal bool NewScript { get; set; }
         public bool CanSelect => !Required;
-        public bool CanBundle => ReleaseCopy==null && !CustomJar;
+        public bool CanBundle => ReleaseCopy==null && !CustomJar && !NewScript;
         public bool Include { get => Required || included; set { if (CanSelect && included!=value) { included=value; Refresh(); } } }
         public bool Bundle { get => !CanBundle || bundled; set { if (CanBundle && bundled!=value) { bundled=value; Refresh(); } } }
         internal void SetReleaseCopy(byte[] bytes)
@@ -53,6 +54,7 @@ namespace ModLink
         // Selecting a file only adds it to the release. Only Bundle includes a copy.
         public string SourceHelp => ReleaseCopy!=null ? "This profile's publishing rules prepare and bundle this file automatically." :
             CustomJar ? "This profile automatically bundles the installed copy of this custom mod when selected." :
+            NewScript ? "New KubeJS scripts are bundled automatically. Clear the left checkbox to leave this script out." :
             Method == "In release" ?
             "A copy of this file is included in the release, so use Bundle only when you have permission to distribute it." :
             Method == "Modrinth" ? "Players download the exact file from Modrinth using the recorded link, so no copy is bundled." :
@@ -181,12 +183,18 @@ namespace ModLink
 
         public static List<string> Describe(Manifest next, Manifest last) => DescribeItems(next,last).Select(i=>i.Line).ToList();
 
+        internal static PublishRules CheckRules(string state,Profile profile,Manifest manifest,CancellationToken token)
+        {
+            var rules=PublishRules.Load(state,profile,manifest.PackId,manifest.RequiresRules || Previous(state,profile).RequiresRules);
+            rules?.Validate(profile,manifest,token);
+            return rules;
+        }
+
         public static string Export(string state, Profile profile, Manifest manifest, string output, CancellationToken token)
         {
             Policy.Validate(manifest);
             if (profile.Locked) throw new InvalidOperationException("Choose an editable instance.");
-            var rules=PublishRules.Load(state,profile,manifest.PackId,manifest.RequiresRules || Previous(state,profile).RequiresRules);
-            rules?.Validate(profile,manifest,token);
+            var rules=CheckRules(state,profile,manifest,token);
             string root=Path.GetFullPath(output).TrimEnd('\\')+"\\";
             if (root.StartsWith(Path.GetFullPath(profile.Root).TrimEnd('\\')+"\\",StringComparison.OrdinalIgnoreCase))
                 throw new IOException("Choose a release folder outside the game instance.");
