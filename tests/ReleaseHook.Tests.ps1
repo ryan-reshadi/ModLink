@@ -35,9 +35,11 @@ try {
     Invoke-TestGit config commit.gpgsign false
     Invoke-TestGit config core.autocrlf false
     Invoke-TestGit remote add origin $remote
-    foreach ($name in @('build.ps1','src','tests','scripts','.gitattributes')) {
+    foreach ($name in @('build.ps1','src','tests','scripts','.gitattributes','README.md')) {
         Copy-Item -LiteralPath (Join-Path $root $name) -Destination $repo -Recurse
     }
+    $guides=[IO.Directory]::CreateDirectory((Join-Path $repo 'docs')).FullName
+    Copy-Item -LiteralPath (Join-Path $root 'docs\PLAYER.md') -Destination $guides
     foreach ($script in @('scripts\AppReleases.ps1','scripts\release\pre-push','scripts\release\Run.ps1')) {
         Edit-TestFile $script 'https://github.com/ryan-reshadi/ModLink.git' $remote
     }
@@ -77,6 +79,13 @@ function Test-ModLinkTarget($Sha,$Version) {
 }
 function Publish-ModLinkRelease($Sha,$Version,$Output) {
     if (!(Test-ModLinkTarget $Sha $Version)) { throw 'Wrong target' }
+    $link="(https://github.com/ryan-reshadi/ModLink/releases/download/v$Version/ModLink-portable.zip)"
+    foreach ($guide in 'README.md','docs/PLAYER.md') {
+        $content=(git show "$($Sha):$guide") -join [char]10
+        if ($LASTEXITCODE -ne 0 -or [regex]::Matches($content,[regex]::Escape($link)).Count -ne 1) {
+            throw "Expected one current portable download link in committed $guide"
+        }
+    }
     foreach ($file in 'ModLink-Setup.exe','ModLink-portable.zip','ModLink-update.json') {
         if ((Get-Item -LiteralPath (Join-Path $Output $file)).Length -le 0) { throw "Missing release file $file" }
     }
@@ -98,7 +107,7 @@ function Publish-ModLinkRelease($Sha,$Version,$Output) {
     $log=Join-Path $repo '.git\modlink-release\last.log'
     if (Test-Path $log) { throw 'An ordinary push started a release.' }
     & .\scripts\Set-AppVersion.ps1 patch
-    Invoke-TestGit add src/AssemblyInfo.cs
+    Invoke-TestGit add -- src/AssemblyInfo.cs README.md docs/PLAYER.md
     Invoke-TestGit commit -q -m Bump
     $sha=Invoke-TestGit rev-parse HEAD
     Invoke-TestGit push -q origin main:refs/heads/other

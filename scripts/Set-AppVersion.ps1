@@ -2,7 +2,8 @@
 [CmdletBinding(SupportsShouldProcess)]
 param([Parameter(Mandatory,Position=0)][string]$Version)
 $ErrorActionPreference = 'Stop'
-$file = Join-Path (Split-Path -Parent $PSScriptRoot) 'src\AssemblyInfo.cs'
+$root = Split-Path -Parent $PSScriptRoot
+$file = Join-Path $root 'src\AssemblyInfo.cs'
 $utf8 = [Text.UTF8Encoding]::new($false, $true)
 $source = $utf8.GetString([IO.File]::ReadAllBytes($file))
 
@@ -35,21 +36,56 @@ $next = switch ($Version) {
 }
 $next = ConvertTo-AppVersion $next
 if ($next -le $old) { throw "Choose a version newer than $old." }
-if (!$PSCmdlet.ShouldProcess($file, "Change ModLink from $old to $next")) { return }
-
 # Edit from the end so changing a component's width keeps earlier offsets valid.
 $updated = $source
 foreach ($field in $fields.Values | Sort-Object Index -Descending) {
     $value = if ($field.Value -ceq $old.ToString()) { "$next" } else { "$next.0" }
     $updated = $updated.Remove($field.Index, $field.Length).Insert($field.Index, $value)
 }
-$temp = "$file.$([guid]::NewGuid().ToString('N')).tmp"
-try {
-    [IO.File]::WriteAllBytes($temp, $utf8.GetBytes($updated))
-    if ($utf8.GetString([IO.File]::ReadAllBytes($file)) -cne $source) { throw 'AssemblyInfo.cs changed during the update.' }
-    # PowerShell binds $null to an empty path for string parameters.
-    [IO.File]::Replace($temp, $file, [System.Management.Automation.Language.NullString]::Value)
-} finally {
-    if ([IO.File]::Exists($temp)) { [IO.File]::Delete($temp) }
+# GitHub's latest redirect can still serve the last ZIP after publication.
+# Keep both public links on the same tagged asset as the release notes.
+$download = 'https://github.com/ryan-reshadi/ModLink/releases/download'
+$oldLink = "($download/v$old/ModLink-portable.zip)"
+$newLink = "($download/v$next/ModLink-portable.zip)"
+$changes = [ordered]@{}
+foreach ($doc in 'README.md','docs\PLAYER.md') {
+    $path = Join-Path $root $doc
+    $text = $utf8.GetString([IO.File]::ReadAllBytes($path))
+    $index = $text.IndexOf($oldLink,[StringComparison]::Ordinal)
+    if ($index -lt 0 -or $index -ne $text.LastIndexOf($oldLink,[StringComparison]::Ordinal)) {
+        throw "Expected one portable ZIP link for v$old in $doc."
+    }
+    $changes[$path] = @{Before=$text; After=$text.Replace($oldLink,$newLink)}
 }
+$changes[$file] = @{Before=$source; After=$updated}
+if (!$PSCmdlet.ShouldProcess('README.md, docs/PLAYER.md and src/AssemblyInfo.cs', "Change ModLink from $old to $next")) { return }
+
+# Stage every file before committing any changes. Keep the assembly version
+# last so a failed documentation write cannot trigger a new release.
+$suffix = [guid]::NewGuid().ToString('N')
+$written = @()
+try {
+    foreach ($path in $changes.Keys) {
+        [IO.File]::WriteAllBytes("$path.$suffix.tmp", $utf8.GetBytes($changes[$path].After))
+    }
+    foreach ($path in $changes.Keys) {
+        if ($utf8.GetString([IO.File]::ReadAllBytes($path)) -cne $changes[$path].Before) {
+            throw "$path changed during the update."
+        }
+        [IO.File]::Replace("$path.$suffix.tmp", $path, "$path.$suffix.bak")
+        $written += $path
+    }
+} catch {
+    foreach ($path in $written) {
+        if ($utf8.GetString([IO.File]::ReadAllBytes($path)) -ceq $changes[$path].After) {
+            [IO.File]::Replace("$path.$suffix.bak", $path, [System.Management.Automation.Language.NullString]::Value)
+        } else {
+            Write-Warning "Concurrent edit preserved. Original saved in $path.$suffix.bak."
+        }
+    }
+    throw
+} finally {
+    foreach ($path in $changes.Keys) { [IO.File]::Delete("$path.$suffix.tmp") }
+}
+foreach ($path in $written) { [IO.File]::Delete("$path.$suffix.bak") }
 Write-Output "ModLink $old -> $next"

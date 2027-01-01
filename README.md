@@ -2,7 +2,7 @@
 
 **Windows preview 0.3** · Publish a Minecraft Java pack from an existing profile, then install or update it in a friend’s preferred launcher.
 
-**[Download ModLink for Windows](https://github.com/ryan-reshadi/ModLink/releases/latest/download/ModLink-Setup.exe)** · [Portable ZIP](https://github.com/ryan-reshadi/ModLink/releases/latest/download/ModLink-portable.zip) · [Release notes and checksums](https://github.com/ryan-reshadi/ModLink/releases/latest)
+**[Download ModLink for Windows](https://github.com/ryan-reshadi/ModLink/releases/latest/download/ModLink-Setup.exe)** · [Portable ZIP](https://github.com/ryan-reshadi/ModLink/releases/download/v0.3.2/ModLink-portable.zip) · [Release notes and checksums](https://github.com/ryan-reshadi/ModLink/releases/latest)
 
 Players start with the [player guide](docs/PLAYER.md). The [pack management guide](docs/MANAGING.md) covers creator and player workflows in more detail. The [build plan](PLAN.md) covers release criteria. The [GitHub setup guide](docs/GITHUB.md) explains how one app registration can serve multiple publishers.
 

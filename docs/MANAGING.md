@@ -67,12 +67,12 @@ On the configured Windows release checkout, commit your reviewed app changes. **
 
 ```powershell
 .\scripts\Set-AppVersion.ps1 patch
-git add -- src/AssemblyInfo.cs
+git add -- src/AssemblyInfo.cs README.md docs/PLAYER.md
 git commit -m "Bump ModLink patch version"
 git push origin main
 ```
 
-The version command updates all three version fields. It also accepts `minor`, `major` or an explicit higher version like `0.4.0`. Add `-WhatIf` to preview the change. You can include the version change in the same commit as the feature.
+The version command updates all three version fields and the portable ZIP links in the README and player guide. Commit all three files together. The links go directly to the tagged asset to avoid cached redirects and become available when the release is published. The command also accepts `minor`, `major` or an explicit higher version like `0.4.0`. Add `-WhatIf` to preview the change.
 
 The checkout's pre-push hook starts a short-lived Windows worker when the outgoing version increases. It waits for Git to record a successful push and checks the exact main commit on GitHub. It exports that commit to a temporary directory, builds it, runs the tests and signs the update. It creates a draft, verifies the hashes of all three uploads and rechecks main before making the release **Latest**. It then tests the anonymous download against the build. New users get the [Windows installer](https://github.com/ryan-reshadi/ModLink/releases/latest/download/ModLink-Setup.exe). Installed and portable clients both use the update metadata and portable ZIP.
 
