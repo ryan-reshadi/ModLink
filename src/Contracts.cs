@@ -52,6 +52,8 @@ namespace ModLink
 
     public sealed class Manifest
     {
+        // Local review state only. Never part of a signed or downloaded manifest.
+        internal bool RequiresRules { get; set; }
         public int Format { get; set; } = 1;
         public string PackId { get; set; }
         public int Version { get; set; }

@@ -89,14 +89,14 @@
   <DataTemplate x:Key="FileRow">
    <Grid>
     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="70"/><ColumnDefinition Width="96"/><ColumnDefinition Width="72"/></Grid.ColumnDefinitions>
-    <CheckBox IsChecked="{Binding Include,Mode=TwoWay}" ToolTip="{Binding Path}" ToolTipService.InitialShowDelay="250"
+     <CheckBox IsChecked="{Binding Include,Mode=TwoWay}" IsEnabled="{Binding CanSelect}" ToolTip="{Binding Path}" ToolTipService.InitialShowDelay="250"
               HorizontalContentAlignment="Stretch" AutomationProperties.Name="{Binding IncludeName}"
               AutomationProperties.HelpText="Include this file in the release." Margin="0,1,6,1">
      <TextBlock Text="{Binding Path}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" FontSize="13" VerticalAlignment="Center"/>
     </CheckBox>
     <TextBlock Grid.Column="1" Text="{Binding Size}" FontSize="12" Foreground="{StaticResource Quiet}" VerticalAlignment="Center" TextWrapping="NoWrap"/>
     <TextBlock Grid.Column="2" x:Name="source" Text="{Binding Method}" FontSize="12" VerticalAlignment="Center" Foreground="{StaticResource Mint}" TextWrapping="NoWrap" ToolTip="{Binding SourceHelp}" ToolTipService.InitialShowDelay="200"/>
-    <CheckBox Grid.Column="3" x:Name="bundle" Content="Bundle" FontSize="12" IsChecked="{Binding Bundle,Mode=TwoWay}"
+     <CheckBox Grid.Column="3" x:Name="bundle" Content="Bundle" FontSize="12" IsEnabled="{Binding CanBundle}" IsChecked="{Binding Bundle,Mode=TwoWay}"
               ToolTip="Include the file itself only with permission. Otherwise use an approved source or let players supply it."
               AutomationProperties.Name="{Binding BundleName}" AutomationProperties.HelpText="Include a copy of this file only if you have permission to distribute it." Margin="0,1,0,1"/>
    </Grid>

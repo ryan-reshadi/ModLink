@@ -14,6 +14,7 @@ namespace ModLink
         public List<string> SkippedMods { get; set; }
         // Local only. A new script or config needs review before joining a release.
         public List<string> SeenPaths { get; set; }
+        public bool RequiresRules { get; set; }
     }
 
     // One review line for display. Line keeps the plain text used for records and tests.
@@ -30,21 +31,31 @@ namespace ModLink
         bool included, bundled;
         public event System.ComponentModel.PropertyChangedEventHandler PropertyChanged;
         public void Refresh() => PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(""));
-        public bool Include { get => included; set { if (included!=value) { included=value; Refresh(); } } }
-        public bool Bundle { get => bundled; set { if (bundled!=value) { bundled=value; Refresh(); } } }
+        internal byte[] ReleaseCopy { get; private set; }
+        internal bool Required { get; set; }
+        public bool CanSelect => !Required;
+        public bool CanBundle => ReleaseCopy==null;
+        public bool Include { get => Required || included; set { if (CanSelect && included!=value) { included=value; Refresh(); } } }
+        public bool Bundle { get => ReleaseCopy!=null || bundled; set { if (CanBundle && bundled!=value) { bundled=value; Refresh(); } } }
+        internal void SetReleaseCopy(byte[] bytes)
+        {
+            Required=true;
+            ReleaseCopy=bytes;
+        }
         public Candidate File { get; set; }
         public string Path => File.Path;
         public string Method => Bundle ? "In release" : Policy.ValidUrl("modrinth",File.Url) ? "Modrinth" :
             string.IsNullOrEmpty(File.Url) ? "Manual file" : "Manual link";
         // Selecting a file only adds it to the release. Only Bundle includes a copy.
-        public string SourceHelp => Method == "In release" ?
+        public string SourceHelp => ReleaseCopy!=null ? "This profile's publishing rules prepare and bundle this file automatically." :
+            Method == "In release" ?
             "A copy of this file is included in the release, so use Bundle only when you have permission to distribute it." :
             Method == "Modrinth" ? "Players download the exact file from Modrinth using the recorded link, so no copy is bundled." :
             Method == "Manual link" ? "Selecting this file records the author’s download page, and players must supply the exact file after opening it." :
             "Selecting this file adds it to the release but does not allow bundling a copy, so players must supply the exact original from its author.";
         public string IncludeName => "Include " + Path;
         public string BundleName => "Bundle " + Path;
-        public string Size => Format.Bytes(File.Size);
+        public string Size => Format.Bytes(ReleaseCopy?.LongLength??File.Size);
     }
 
     public static class Format
@@ -63,6 +74,14 @@ namespace ModLink
         {
             string record = Record(state,profile);
             return File.Exists(record) ? Json.Read<Publication>(record) : new Publication();
+        }
+
+        public static List<Selection> SelectFiles(string state,Profile profile,Publication prior,List<Candidate> files)
+        {
+            var selections=Restore(files,prior.Last,prior.SkippedMods);
+            var rules=PublishRules.Load(state,profile,prior.Last?.PackId,prior.RequiresRules);
+            rules?.Apply(selections);
+            return selections;
         }
 
         public static List<Selection> Restore(List<Candidate> files, Manifest last, List<string> skippedMods=null)
@@ -107,6 +126,13 @@ namespace ModLink
             foreach (var row in selection.Where(s=>s.Include).OrderBy(s=>s.Path,StringComparer.OrdinalIgnoreCase))
             {
                 token.ThrowIfCancellationRequested();
+                if(row.ReleaseCopy!=null)
+                {
+                    manifest.RequiresRules=true;
+                    manifest.Files.Add(new PackFile {Path=row.Path,Size=row.ReleaseCopy.Length,
+                        Sha256=Files.Digest(row.ReleaseCopy),Source="asset",Url=""});
+                    continue;
+                }
                 string path=Policy.Destination(profile.Root,row.Path);
                 long size = new FileInfo(path).Length;
                 if (size!=row.File.Size || size>Policy.MaxFile)
@@ -154,6 +180,8 @@ namespace ModLink
         {
             Policy.Validate(manifest);
             if (profile.Locked) throw new InvalidOperationException("Choose an editable instance.");
+            var rules=PublishRules.Load(state,profile,manifest.PackId,manifest.RequiresRules || Previous(state,profile).RequiresRules);
+            rules?.Validate(profile,manifest,token);
             string root=Path.GetFullPath(output).TrimEnd('\\')+"\\";
             if (root.StartsWith(Path.GetFullPath(profile.Root).TrimEnd('\\')+"\\",StringComparison.OrdinalIgnoreCase))
                 throw new IOException("Choose a release folder outside the game instance.");
@@ -164,10 +192,21 @@ namespace ModLink
             Directory.CreateDirectory(temp);
             try
             {
-                var grouped=AssetBlocks.Compact(manifest,profile,temp,token);
+                var grouped=AssetBlocks.Compact(manifest,profile,temp,token,rules);
                 foreach(var file in manifest.Files)
                 {
                     token.ThrowIfCancellationRequested();
+                    byte[] generated=rules?.Output(file.Path);
+                    if(generated!=null)
+                    {
+                        if(!grouped.Contains(file.Sha256))
+                        {
+                            string target=Path.Combine(temp,file.AssetName);
+                            if(!File.Exists(target))File.WriteAllBytes(target,generated);
+                            if(Files.Hash(target)!=file.Sha256)throw new IOException("Release copy changed: "+file.Path);
+                        }
+                        continue;
+                    }
                     string source=Policy.Destination(profile.Root,file.Path);
                     string check=source;
                     if (file.Source=="asset" && !grouped.Contains(file.Sha256))
@@ -205,6 +244,7 @@ namespace ModLink
         {
             var skipped=choices?.Where(f=>f.File.Suggested&&!f.Include).Select(f=>f.Path).ToList();
             Json.Write(Record(state,profile),new Publication{Last=manifest, Invite=invite, SkippedMods=skipped,
+                RequiresRules=manifest.RequiresRules || Directory.Exists(PublishRules.Folder(state,profile)),
                 SeenPaths=choices?.Select(f=>f.Path).ToList()});
         }
     }

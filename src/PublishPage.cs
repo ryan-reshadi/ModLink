@@ -31,8 +31,7 @@ namespace ModLink
                 Row(AsyncBtn("Scan profile","Reading files and mod sources…",async ct=>{
                     var profile=Recheck(p);
                     var prior=Publisher.Previous(state,profile);
-                    var files=await Task.Run(()=>Profiles.Inventory(profile),ct);
-                    var choices=Publisher.Restore(files,prior.Last,prior.SkippedMods);
+                    var choices=await Task.Run(()=>Publisher.SelectFiles(state,profile,prior,Profiles.Inventory(profile)),ct);
                     if(choices.Count==0)throw new InvalidOperationException("No eligible files found. Check your selected profile.");
                     EditRelease(profile,choices,prior);
                 },true),Btn("Switch profile",AddProfile))));
@@ -55,6 +54,8 @@ namespace ModLink
             Add(Pair(Labeled("Pack name",name),Labeled("Pack ID  ·  lowercase letters, digits and hyphens",id)));
             Add(Pair(Labeled("Publisher",author),Labeled("Release notes (optional)",notes)));
             var count=Add(Text("",14,Mint,true));
+            if(choices.Any(r=>r.Required))
+                Add(Text("Profile rules lock required files, bundle the helper and remove private script blocks from the release copy.",13,Mint));
             var filter=Field("Filter by path");filter.ToolTip="Filter by path";
             var list=new ListBox{Height=198,ItemTemplate=(DataTemplate)Window.FindResource("FileRow"),Margin=Gap()};
             AutomationProperties.SetName(list,"Files in the release");
@@ -124,6 +125,8 @@ namespace ModLink
             Add(Text(Format.Count(m.Files.Count,"file")+"  ·  "+Format.Bytes(bundled.Sum(f=>f.Size))+" bundled  ·  "+
                 Format.Count(m.Files.Count(f=>f.Source=="modrinth"),"Modrinth file")+"  ·  "+Format.Count(manual,"manual file"),15,Mint,true));
             if(!Blank(m.Notes))Add(Text(m.Notes));
+            if(m.RequiresRules)
+                Add(Text("Helper included and private commands removed. The original game files stay unchanged.",13,Mint));
             Add(ReviewList(review.OrderBy(i=>i.Kind=="Keep"),176,"Release changes"));
             int imported=CurseForgeImport.Count(m);
             if(imported>0)Add(Text("The first-install CurseForge ZIP will reference "+Format.Count(imported,"mod")+". Players with matching files can reuse them.",13,Mint));

@@ -27,6 +27,7 @@ namespace ModLink
                     return 0;
                 }
                 CoreTests.Run(Folder("core"));
+                PublishRulesTests.Run(Folder("publish-rules"));
                 ProfileTests.Run(Folder("profiles"));
                 SyncTests.Run(Folder("sync"));
                 GitHubTests.Run(Folder("github"));

@@ -287,6 +287,27 @@ namespace ModLink
             Check(Find<Button>("Review release")!=null && Find<Button>("Match on Modrinth")!=null,"review actions stay visible");
             Click("Select visible");
             Check(((Selection)filtered.Items[0]).Include,"opt into new files from the filtered list");
+            var localRules=PublishRules.Folder(state,profile);
+            const string script="kubejs/server_scripts/entry.js";
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(game,script)));
+            File.WriteAllText(Path.Combine(game,script),"localOnly();\nstart();\n");
+            Json.Write(Path.Combine(localRules,"rules.json"),new PublishRules {
+                PackId="lake",HelperPath="mods/helper.jar",HelperHash=Files.Key("local helper"),
+                DependencyPath="mods/lantern.jar",DependencyHash=Files.Key("synthetic"),
+                ScriptPath=script,ExcludeFolder="kubejs/assets/generated/",RejectText=new List<string>{"localOnly"},
+                PrivateBlocks=new List<PublishRules.PrivateBlock>{new PublishRules.PrivateBlock {
+                    Lines=1,FirstLineHash=Files.Key("localOnly();"),Hash=Files.Key("localOnly();\n")}}
+            });
+            File.WriteAllText(Path.Combine(localRules,"helper.jar"),"local helper");
+            d.Creator();Click("Scan profile");Wait();Render("protected-release");
+            var protectedList=Descend(panel).OfType<ListBox>().Single();
+            Click("Clear visible");
+            Check(protectedList.Items.Cast<Selection>().Count(s=>s.Include)==3,"bulk clearing retains required rows");
+            var helperItem=(ListBoxItem)protectedList.ItemContainerGenerator.ContainerFromIndex(0);
+            var fixedBoxes=Descend(helperItem).OfType<CheckBox>().ToList();
+            Check(fixedBoxes.Count==2 && fixedBoxes.All(c=>c.IsChecked==true && !c.IsEnabled),"protected helper is locked");
+            Click("Review release");Wait();Render("protected-review");
+            Check(Descend(panel).OfType<TextBlock>().Any(t=>t.Text.Contains("private commands removed")),"protected release status");
             string subscriber=Directory.CreateDirectory(Path.Combine(root,"target")).FullName;
             File.WriteAllText(Path.Combine(subscriber,"minecraftinstance.json"),File.ReadAllText(Path.Combine(game,"minecraftinstance.json")).Replace("Lantern Lake","New profile"));
             var path=Path.Combine(folder,"pack.json");

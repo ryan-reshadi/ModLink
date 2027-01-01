@@ -27,6 +27,14 @@ A code push updates the application source. A **pack release** changes the files
 7. Click **Review release**. Check the additions, removals, unbundled files and script changes. For a private first trial, choose **Save local release** outside the profile. Zip the entire resulting folder and send it through a private channel. Players extract it before opening `pack.json`. The publisher fingerprint should be verified through a trusted channel.
 8. For a stable online invite, use a dedicated pack repository and follow [GitHub setup](GITHUB.md). **Publish publicly** makes the pack contents and metadata visible to everyone. Public GitHub invites work without a GitHub account on the player side. Do not upload private packs or restricted mod files.
 
+## Profiles with local publishing rules
+
+On a configured source profile, **Scan profile** shows a notice and locks the required entries. The helper and the filtered script are always bundled, including after **Clear visible**. Their dependency stays selected and can still use a launcher download. Other mods follow the usual permission checks. The confirmation on **Review release** applies to both local and public exports.
+
+The publisher reads `rules.json` and `helper.jar` from `%LOCALAPPDATA%\ModLink\publish-rules\<profile key>\`. The directory name matches the profile’s file in `published` without the extension. Back up these files privately with your publishing setup. The signed manifest contains only the release copies and their hashes.
+
+The rules identify whole blocks of script lines by their contents, so editing other lines can move the blocks safely. ModLink stops if a reviewed block changes or repeats, a selected script still contains a configured private phrase, or the helper or its dependency changes. Inspect the affected files before updating the local rules. New private commands outside the reviewed blocks still need review.
+
 ## First install for friends
 
 **Already have the pack?** Add your existing editable game folder in **Play / Update**. Browse to the extracted `pack.json` or paste the public invite, then click **Check for updates**. Check the paths and fingerprint. Approving **Adopt** lets future releases replace or remove that exact file. Extra personal mods remain and may conflict with a different version of the same mod.
