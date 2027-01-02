@@ -17,17 +17,24 @@ namespace ModLink
         // never a download destination. The user still reviews and applies in Sync.
         internal static async Task<Dictionary<string,string>> FetchAsync(string state,Profile target,Manifest m,
             IEnumerable<PackFile> missing,Action<string> status,CancellationToken token,
-            Action<string,CancellationToken> submit,int waitSeconds=300)
+            Action<string,CancellationToken> submit,int waitSeconds=300,Action<string> retained=null)
         {
             token.ThrowIfCancellationRequested();
             Policy.Validate(m);
             if(!Supported(target) || CurseForgeImport.Count(m)==0)
                 throw new InvalidOperationException("Select an editable profile under CurseForge’s Instances folder.");
             var requested=CurseForgeImport.Missing(m,missing).ToList();
-            var found=await Task.Run(()=>CurseForgeRecovery.Find(target,m,requested,token),token).ConfigureAwait(false);
+            var found=await Task.Run(()=>{
+                var hits=CurseForgeCache.Find(state,m,requested,token);
+                var rest=requested.Where(f=>!hits.ContainsKey(f.Sha256));
+                foreach(var hit in CurseForgeRecovery.Find(target,m,rest,token))hits[hit.Key]=hit.Value;
+                return hits;
+            },token).ConfigureAwait(false);
             var needed=requested.Where(f=>!found.ContainsKey(f.Sha256)).ToList();
             if(needed.Count==0)return found;
-            string name="ModLink-"+Guid.NewGuid().ToString("N").Substring(0,12);
+            var receipt=CurseForgeTemporary.Reserve(target,m,needed);
+            var requestedFromLauncher=needed.ToList();
+            string name=receipt.Name;
             string folder=Path.Combine(state,"imports");
             string zip=Path.Combine(folder,name+".zip");
             Policy.RejectLinks(zip);
@@ -35,7 +42,7 @@ namespace ModLink
             byte[] data=CurseForgeImport.Build(m,needed,name);
             token.ThrowIfCancellationRequested();
             // Keep a read-only share on the exact ZIP until the launcher finishes.
-            // Never delete a game profile or touch an unrelated temporary file.
+            // Cleanup requires a separate, single-use receipt for this submission.
             bool created=false;
             try
             {
@@ -55,10 +62,22 @@ namespace ModLink
                     foreach(var hit in CurseForgeRecovery.Find(target,m,needed,token,name))found[hit.Key]=hit.Value;
                     needed.RemoveAll(f=>found.ContainsKey(f.Sha256));
                     if(needed.Count==0 || clock.Elapsed.TotalSeconds>=waitSeconds)break;
-                    status?.Invoke("Waiting for "+name+" in CurseForge. "+found.Count+" of "+requested.Count+
-                        " matched. Review any launcher prompts. Cancel stops waiting.");
+                    status?.Invoke("CurseForge is downloading in the background. "+found.Count+" of "+requested.Count+
+                        " matched. Check CurseForge for prompts if progress stops.");
                     await Task.Delay(1500,token).ConfigureAwait(false);
                 }while(true);
+                if(needed.Count==0)
+                {
+                    status?.Invoke("Verifying downloaded mods and cleaning up the temporary profile…");
+                    if(CurseForgeCache.Store(state,requestedFromLauncher,found,token))
+                    {
+                        // Give the launcher time to flush its profile metadata and close file handles.
+                        if(waitSeconds>0)await Task.Delay(1200,token).ConfigureAwait(false);
+                        token.ThrowIfCancellationRequested();
+                        if(!receipt.TryRemove(found))retained?.Invoke(name);
+                    }
+                    else retained?.Invoke(name);
+                }
                 return found;
             }
             finally

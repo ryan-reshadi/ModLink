@@ -440,6 +440,17 @@ namespace ModLink
                 Descend(panel).OfType<TextBlock>().Any(t=>t.Text.Contains("candle.jar  ·  matched original")) &&
                 !Directory.Exists(Path.Combine(importRoot,"mods")),"automatic pickup refreshes missing mods without applying");
 
+            var candle=imports.Files.Single(f=>f.Path=="mods/candle.jar");
+            Check(CurseForgeCache.Store(state,new List<PackFile>{candle},matches,CancellationToken.None),
+                "store an exact launcher download for a later review");
+            var repeatReview=d.ReviewInvite(importPath,CancellationToken.None);
+            Wait(()=>repeatReview.IsCompleted);
+            repeatReview.GetAwaiter().GetResult();
+            Layout(1030,735);
+            Check(launcherImports==0 && !HasButton("Get through CurseForge") && HasButton("Locate files…") &&
+                Descend(panel).OfType<TextBlock>().Any(t=>t.Text.Contains("candle.jar  ·  matched original")) &&
+                !Directory.Exists(Path.Combine(importRoot,"mods")),"a new review uses the verified cache without prompting for a launcher import");
+
             // A long list shows the inner scrollbar; headers must line up with the narrowed rows.
             string many=Directory.CreateDirectory(Path.Combine(root,"many")).FullName;
             File.WriteAllText(Path.Combine(many,"minecraftinstance.json"),File.ReadAllText(Path.Combine(game,"minecraftinstance.json")));

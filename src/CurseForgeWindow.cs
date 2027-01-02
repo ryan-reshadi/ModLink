@@ -2,7 +2,6 @@ using System;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
-using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Automation;
@@ -16,6 +15,9 @@ namespace ModLink
     {
         [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr hwnd,uint command);
         [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd,out uint pid);
+        [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hwnd);
+        [DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr hwnd,int command);
+        const int ShowNoActivate=4, MinimizeNoActivate=7;
         const uint Owner=4;
         const string Fallback=" Open Minecraft → My Library in CurseForge, close any dialogs and try again, or use Save missing mods ZIP.";
 
@@ -103,15 +105,18 @@ namespace ModLink
             string exe=Profiles.InstalledApplication(@"CurseForge Windows\CurseForge.exe");
             if(exe==null)throw new InvalidOperationException("The standalone CurseForge Windows app wasn’t found. Use Save missing mods ZIP.");
             var window=MainWindow(exe);
-            if(window==null)
+            bool started=window==null;
+            if(started)
             {
                 Process.Start(new ProcessStartInfo(exe){UseShellExecute=false,WorkingDirectory=Path.GetDirectoryName(exe)})?.Dispose();
                 window=Await(()=>MainWindow(exe),token,"Couldn’t open CurseForge.",35);
             }
-            if(window.TryGetCurrentPattern(WindowPattern.Pattern,out var pattern) &&
-                ((WindowPattern)pattern).Current.WindowVisualState==WindowVisualState.Minimized)
-                ((WindowPattern)pattern).SetWindowVisualState(WindowVisualState.Normal);
+            // The Electron accessibility tree does not advance while minimized.
+            // Show without activating, and put our window back once the native
+            // picker accepts the ZIP. Never minimize an actionable prompt.
             var hwnd=new IntPtr(window.Current.NativeWindowHandle);
+            bool putBack=started || IsIconic(hwnd);
+            if(IsIconic(hwnd))ShowWindowAsync(hwnd,ShowNoActivate);
             int pid=window.Current.ProcessId;
             if(!window.Current.IsEnabled || Picker(window,hwnd,pid)!=null)
                 throw new InvalidOperationException("CurseForge has an open dialog."+Fallback);
@@ -145,6 +150,26 @@ namespace ModLink
                 !ZipSelected(filter) || !File.Exists(path))
                 throw new InvalidOperationException("The selected ZIP or the file picker changed."+Fallback);
             Invoke(open,token);
+            // A submitted import belongs to the launcher. Ignore any post-submit
+            // window errors and let the caller watch the files, never resubmit.
+            if(!putBack)return;
+            try
+            {
+                for(int i=0;i<25 && !token.IsCancellationRequested;i++)
+                {
+                    if(window.Current.IsEnabled && Picker(window,hwnd,pid)==null &&
+                        Unique(window,ControlType.Window,id:"import-profile-modal")==null)
+                    {
+                        if(GetWindowThreadProcessId(hwnd,out var owner)!=0 && owner==pid &&
+                            window.FindFirst(TreeScope.Descendants,new PropertyCondition(
+                                AutomationElement.ControlTypeProperty,ControlType.Window))==null)
+                            ShowWindowAsync(hwnd,MinimizeNoActivate);
+                        return;
+                    }
+                    token.WaitHandle.WaitOne(100);
+                }
+            }
+            catch(Exception e) when(e is InvalidOperationException || e is ElementNotAvailableException || e is COMException) { }
         }
     }
 }

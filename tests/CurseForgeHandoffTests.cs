@@ -35,9 +35,10 @@ namespace ModLink
             File.WriteAllText(Path.Combine(sibling,"mods","needed.jar"),"WRONG!");
             File.WriteAllText(Path.Combine(target.Root,"mods","present.jar"),"present");
             File.WriteAllText(Path.Combine(target.Root,"options.txt"),"personal");
-            string[] Snapshot()=>Directory.GetFiles(target.Root,"*",SearchOption.AllDirectories)
-                .OrderBy(path=>path).Select(path=>path+" "+Files.Hash(path)).ToArray();
-            var before=Snapshot();
+            string[] Snapshot(string folder)=>Directory.GetFileSystemEntries(folder,"*",SearchOption.AllDirectories)
+                .OrderBy(path=>path).Select(path=>Directory.Exists(path)?path:path+" "+Files.Hash(path)).ToArray();
+            var before=Snapshot(target.Root);
+            var otherBefore=Snapshot(sibling);
 
             PackFile Mod(string name,int project)=>new PackFile{
                 Path="mods/"+name+".jar",Source="manual",Size=name.Length,Sha256=Files.Key(name),
@@ -57,8 +58,8 @@ namespace ModLink
             var missing=Sync.Preview(state,target,release).Downloads;
             // The plan cannot override the signed IDs, even when it includes a stale reference.
             missing.Single(f=>f.Path=="mods/needed.jar").CurseForge=new CurseReference{Project=999,File=999};
-            Dictionary<string,string> Fetch(Action<string,CancellationToken> submit,CancellationToken token=default)=>
-                CurseForgeHandoff.FetchAsync(state,target,release.Manifest,missing,_=>{},token,submit,0).GetAwaiter().GetResult();
+            Dictionary<string,string> Fetch(Action<string,CancellationToken> submit,CancellationToken token=default,string testState=null)=>
+                CurseForgeHandoff.FetchAsync(testState??state,target,release.Manifest,missing,_=>{},token,submit,0).GetAwaiter().GetResult();
 
             int calls=0;
             void Unexpected(string path,CancellationToken token)=>throw new Exception("Unexpected launcher submission.");
@@ -98,18 +99,38 @@ namespace ModLink
                 catch(OperationCanceledException) { }
                 Check(calls==2 && !File.Exists(lastZip),"stop pickup and remove the reference ZIP on cancellation");
             }
+            var needed=release.Manifest.Files.Single(f=>f.Path=="mods/needed.jar");
+            string Import(string zip)
+            {
+                string name=InspectZip(zip);
+                string helper=CurseForgeTemporaryTests.CreateImportedProfile(instances,zip,release.Manifest.Files);
+                Check(helper==Path.Combine(instances,name),"launcher creates the reserved profile");
+                File.WriteAllText(Path.Combine(helper,needed.Path),"needed");
+                return helper;
+            }
             string imported=null;
-            var complete=Fetch((path,token)=>{
-                string helper=CreateProfile(InspectZip(path));
-                imported=Path.Combine(helper,"mods","downloaded.jar");
-                File.WriteAllText(imported,"needed");
-            });
+            string copy=Path.Combine(state,"curseforge-files",needed.Sha256+".jar");
+            var complete=Fetch((path,token)=>imported=Import(path));
             Check(calls==3 && complete.Count==2 && complete[Files.Key("cached")]==cached &&
-                complete[Files.Key("needed")]==imported,"one submission merges new and cached matches");
-            Check(!File.Exists(lastZip) && File.Exists(imported),"clean up only the reference ZIP, preserving the helper profile");
+                complete[needed.Sha256]==copy && Files.Hash(copy)==needed.Sha256,
+                "one submission merges the sibling match with a verified cached download");
+            Check(!File.Exists(lastZip) && !Directory.Exists(imported),"remove the ZIP and verified temporary profile");
             var reused=Fetch(Unexpected);
-            Check(reused.Count==2 && reused[Files.Key("needed")]==imported,"skip launcher when all matches already exist");
-            Check(before.SequenceEqual(Snapshot()),"handoff leaves the active profile untouched");
+            Check(reused.Count==2 && reused[needed.Sha256]==copy,"reuse the cache without a launcher submission");
+            File.WriteAllText(copy,"WRONG!");
+            Check(!CurseForgeCache.Find(state,release.Manifest,missing,CancellationToken.None).ContainsKey(needed.Sha256),
+                "reject a same-size corrupt cache entry");
+
+            string[] editedBefore=null;
+            var edited=Fetch((path,token)=>{
+                imported=Import(path);
+                File.WriteAllText(Path.Combine(imported,"options.txt"),"keep my settings");
+                editedBefore=Snapshot(imported);
+            },testState:Path.Combine(root,"other-state"));
+            Check(calls==4 && Files.Hash(edited[needed.Sha256])==needed.Sha256 && !File.Exists(lastZip) &&
+                editedBefore.SequenceEqual(Snapshot(imported)),"keep an altered helper intact while supplying its exact JAR");
+            Check(before.SequenceEqual(Snapshot(target.Root)) && otherBefore.SequenceEqual(Snapshot(sibling)),
+                "leave the active profile and existing sibling untouched");
             Console.WriteLine("CurseForge handoff checks passed: "+checks);
         }
     }

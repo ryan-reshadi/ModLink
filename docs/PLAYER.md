@@ -9,7 +9,7 @@ ModLink updates one Minecraft Java profile that you choose. Your launcher keeps 
 
 If you already have a ModLink shortcut to a different copy, setup keeps it and names the new shortcut **ModLink (installed)**.
 
-For a portable copy, download the [portable ZIP](https://github.com/ryan-reshadi/ModLink/releases/download/v0.3.5/ModLink-portable.zip), choose **Extract All** and open `ModLink.exe` in a writable local folder. You can switch to setup later under the same Windows account. After checking your profile links in the installed app, you can delete the old portable copy.
+For a portable copy, download the [portable ZIP](https://github.com/ryan-reshadi/ModLink/releases/download/v0.3.6/ModLink-portable.zip), choose **Extract All** and open `ModLink.exe` in a writable local folder. You can switch to setup later under the same Windows account. After checking your profile links in the installed app, you can delete the old portable copy.
 
 To uninstall, find **ModLink** under **Windows Settings → Apps** and choose **Uninstall**. Your Minecraft profiles and ModLink data in `%LOCALAPPDATA%\ModLink` stay on the computer.
 
@@ -63,13 +63,14 @@ ModLink reuses exact copies already in your profile and gets bundled files and M
 
 ### Get missing mods through CurseForge
 
-For an existing editable CurseForge profile under `Instances`, use **Get through CurseForge** after you trust the publisher. Open **Minecraft → My Library** in the standalone English CurseForge app on Windows. Close any open dialogs first.
+For an existing editable CurseForge profile under `Instances`, ModLink checks its local cache during review. If a download is still missing and you trust the publisher, use **Get through CurseForge**. This requires the standalone English CurseForge app on Windows, set to Minecraft. Close any open dialogs first. You can leave CurseForge minimized.
 
 1. Click **Get through CurseForge** once. ModLink checks the other profiles in that same library and the launcher's Minecraft Downloads folder for exact copies. It checks only top-level JARs by size and SHA-256.
-2. If any are missing, ModLink uses the launcher’s Windows accessibility controls to import a temporary profile named `ModLink-…`. Leave the file picker alone. Respond to any launcher warnings yourself. You don’t need to save a ZIP or select a folder.
-3. Wait for ModLink to verify the downloads. Review the changes, then choose **Install and link** or **Apply update**. Keep the temporary profile until that finishes. You can then remove it in CurseForge. Continue playing from your original profile.
+2. If any are missing, ModLink uses the launcher’s Windows accessibility controls to import a temporary profile named `ModLink-…`. The launcher and file picker may briefly take focus. Let ModLink handle the picker. If ModLink opened or restored CurseForge, it tries to minimize it after submission. Downloads continue in the background. Respond to any launcher warnings yourself.
+3. ModLink saves the new JARs in `%LOCALAPPDATA%\ModLink\curseforge-files` and verifies each copy against the signed release. It removes only the new, untouched temporary profile after verifying all the requested downloads. It never removes a previous profile or a manual import.
+4. Review the changes and choose **Install and link** or **Apply update**. Keep any other profiles that supplied files available until installation finishes. Play from your original profile. Future reviews reuse matching cached versions without opening CurseForge. To reclaim disk space, you can clear the cache folder with ModLink closed.
 
-**Cancel** stops ModLink waiting. An import already submitted to CurseForge can continue. ModLink waits up to five minutes. If downloads take longer, let them finish and retry to reuse the files. If launcher controls change, your app is in another language, or you use a different launcher, use the manual option below.
+**Cancel** stops ModLink waiting. An import already submitted to CurseForge can continue. ModLink waits up to five minutes. If downloads take longer, let them finish and retry to reuse the files. After a cancellation, timeout, edit or failed verification, the temporary profile may remain. Check it for anything you want to keep before removing it in CurseForge after installation. If launcher controls change, your app is in another language, or you use a different launcher, use the manual option below.
 
 ### Import manually
 

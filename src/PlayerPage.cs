@@ -146,7 +146,7 @@ namespace ModLink
             }
             var initial=await Task.Run(()=>Sync.Preview(state,p,release),token);
             token.ThrowIfCancellationRequested();
-            var supplied=new Dictionary<string,string>();
+            var supplied=await Task.Run(()=>CurseForgeCache.Find(state,m,initial.Downloads,token),token);
             var originalsByPath=m.Files.Where(f=>f.Source=="manual").ToDictionary(f=>f.Path);
             bool supportsImport=CurseForgeImport.Count(m)>0;
             ReviewItem DisplaySource(ReviewItem item)
@@ -176,11 +176,12 @@ namespace ModLink
                 var missing=plan.Downloads.Where(f=>f.Source=="manual"&&!supplied.ContainsKey(f.Sha256)).ToList();
                 if(missing.Count>0 && plan.Conflicts==0)
                 {
-                    void Supply(Dictionary<string,string> matches)
+                    void Supply(Dictionary<string,string> matches,bool automatic=false)
                     {
                         foreach(var pair in matches)supplied[pair.Key]=pair.Value;
                         ShowPlan(plan);
-                        Status(matches.Count==0?"No matching files found. Use the exact original from each author.":Format.Count(matches.Count,"matching file")+" selected. Keep the originals available until installation finishes.",matches.Count==0);
+                        string next=automatic?" verified. Review the changes to continue.":" selected. Keep the originals available until installation finishes.";
+                        Status(matches.Count==0?"No matching files found. Use the exact original from each author.":Format.Count(matches.Count,"matching file")+next,matches.Count==0);
                     }
                     int importable=CurseForgeImport.CountMissing(m,missing);
                     if(importable>0)
@@ -189,14 +190,17 @@ namespace ModLink
                         if(handoff)
                         {
                             Add(Box(Text("Get "+Format.Count(importable,"missing mod")+" through CurseForge",16,White,true),
-                                Text("ModLink reuses exact copies from your other CurseForge profiles and downloads. It imports the rest into a temporary ModLink profile. Keep it until this update finishes.",13),
-                                Text("Only continue if you trust this publisher. Use the English CurseForge Windows app on Minecraft. Let ModLink handle the file picker and review any launcher prompts yourself.",13),
+                                Text("ModLink checks your other CurseForge profiles and downloads first. It saves verified downloads locally and removes the temporary profile when safe.",13),
+                                Text("Continue only if you trust this publisher. The English CurseForge Windows app and file picker may briefly take focus. Let ModLink handle the picker. Review any launcher prompts yourself.",13),
                                 Row(AsyncBtn("Get through CurseForge","Checking your CurseForge mods…",async ct=>{
                                     var selected=Recheck(p);
+                                    string kept=null;
                                     var found=await CurseForgeHandoff.FetchAsync(state,selected,m,missing,
-                                        message=>Status(message),ct,importMissing);
+                                        message=>Status(message),ct,importMissing,retained:name=>kept=name);
                                     ct.ThrowIfCancellationRequested();
-                                    Supply(found);
+                                    Supply(found,automatic:true);
+                                    if(kept!=null)
+                                        Status("Files matched. Kept "+kept+" because cleanup could not be verified. Leave it until installation finishes.",true);
                                     if(found.Count<importable)
                                         Status("Matched "+found.Count+" of "+importable+". Check CurseForge for pending downloads or prompts, then retry or choose Use mods folder.",true);
                                 },true))));
@@ -236,6 +240,8 @@ namespace ModLink
                     actions.Children.Insert(0,AsyncBtn("Overwrite conflicts…","Checking local files…",async ct=>{
                         var checkedProfile=Recheck(p);
                         var review=await Task.Run(()=>Sync.Preview(state,checkedProfile,release,overwriteConflicts:true),ct);
+                        var cached=await Task.Run(()=>CurseForgeCache.Find(state,m,review.Downloads,ct),ct);
+                        foreach(var hit in cached)supplied[hit.Key]=hit.Value;
                         ct.ThrowIfCancellationRequested();
                         ShowPlan(review);
                     },true));
