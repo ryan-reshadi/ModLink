@@ -92,9 +92,15 @@ namespace ModLink
         {
             int covered=CurseForgeImport.Count(m);
             if(covered==0)return;
-            int mods=m.Files.Count(f=>f.Path.StartsWith("mods/",StringComparison.OrdinalIgnoreCase));
-            Add(Box(Text("New CurseForge profile  ·  "+covered+" of "+Format.Count(mods,"mod"),16,White,true),
-                Text("For a first install, verify the publisher, then import this ZIP in CurseForge. It lists mod IDs only. Before playing, select the new profile in ModLink and check for updates to verify the mods and install the remaining files.",13),
+            var mods=m.Files.Where(f=>f.Path.StartsWith("mods/",StringComparison.OrdinalIgnoreCase)).ToList();
+            int bundled=mods.Count(f=>f.Source=="asset");
+            int automatic=mods.Count(f=>f.CurseForge==null && f.Source=="modrinth");
+            int manual=mods.Count(f=>f.CurseForge==null && f.Source=="manual");
+            string breakdown=covered+" via CurseForge  ·  "+bundled+" bundled"+
+                (automatic>0 ? "  ·  "+automatic+" via Modrinth" : "")+"  ·  "+manual+" manual";
+            Add(Box(Text("New CurseForge profile  ·  "+Format.Count(mods.Count,"mod")+" total",16,White,true),
+                Text(breakdown,14,Mint,true),
+                Text("Verify the publisher, then import this ZIP in CurseForge. It lists mod IDs only. Before playing, select the new profile in ModLink and check for updates to verify the mods and install the remaining files.",13),
                 Row(Btn("Save CurseForge ZIP",()=>{
                     var save=new SaveFileDialog{Title="Save first-install references",Filter="CurseForge import (*.zip)|*.zip",
                         FileName=m.PackId+"-v"+m.Version+"-curseforge.zip",DefaultExt=".zip",AddExtension=true};
@@ -102,6 +108,17 @@ namespace ModLink
                     CurseForgeImport.Save(m,save.FileName);
                     Status("ZIP saved. Use it once for a new profile. Keep using ModLink for updates.");
                 }))));
+        }
+
+        internal static Dictionary<string,string> MatchModsFolder(string folder,IEnumerable<PackFile> missing,CancellationToken token)
+        {
+            if(!Path.IsPathRooted(folder) || folder.StartsWith(@"\\"))
+                throw new IOException("Select a local mods folder.");
+            Policy.RejectLinks(folder);
+            var jars=Directory.EnumerateFiles(folder,"*.jar",SearchOption.TopDirectoryOnly)
+                .Where(path=>Path.GetExtension(path).Equals(".jar",StringComparison.OrdinalIgnoreCase));
+            return PlayerFiles.Match(jars,missing.Where(f=>f.Source=="manual" &&
+                f.Path.StartsWith("mods/",StringComparison.OrdinalIgnoreCase)),token);
         }
 
         internal async Task ReviewInvite(string source,CancellationToken token,bool previewOnly=false)
@@ -130,6 +147,15 @@ namespace ModLink
             var initial=await Task.Run(()=>Sync.Preview(state,p,release),token);
             token.ThrowIfCancellationRequested();
             var supplied=new Dictionary<string,string>();
+            var originalsByPath=m.Files.Where(f=>f.Source=="manual").ToDictionary(f=>f.Path);
+            bool supportsImport=CurseForgeImport.Count(m)>0;
+            ReviewItem DisplaySource(ReviewItem item)
+            {
+                if(item.Detail!="manual download" || !originalsByPath.TryGetValue(item.Path,out var file))return item;
+                string detail=supplied.ContainsKey(file.Sha256) ? "matched original" :
+                    supportsImport && file.CurseForge!=null ? "CurseForge import" : item.Detail;
+                return new ReviewItem { Kind=item.Kind,Path=item.Path,Detail=detail };
+            }
             void ShowPlan(SyncPlan plan)
             {
                 Begin("Player",m.Name,"Release "+m.Version+"  ·  "+m.Publisher+"   →   "+p.Name+" ("+p.Launcher+")");
@@ -146,12 +172,35 @@ namespace ModLink
                 else if(replacing)
                     Add(Text("ModLink will back up "+originals+" before replacing them with the publisher’s copies. This choice applies once.",14,Gold,true));
                 var rows=plan.Review.OrderBy(i=>i.Kind=="Conflict"?0:i.Kind=="Overwrite"?1:2);
-                Add(ReviewList(rows,155,"Changes for this profile"));
+                Add(ReviewList(rows.Select(DisplaySource),155,"Changes for this profile"));
                 var missing=plan.Downloads.Where(f=>f.Source=="manual"&&!supplied.ContainsKey(f.Sha256)).ToList();
                 if(missing.Count>0 && plan.Conflicts==0)
                 {
+                    void Supply(Dictionary<string,string> matches)
+                    {
+                        foreach(var pair in matches)supplied[pair.Key]=pair.Value;
+                        ShowPlan(plan);
+                        Status(matches.Count==0?"No matching files found. Use the exact original from each author.":Format.Count(matches.Count,"matching file")+" selected. Keep the originals available until installation finishes.",matches.Count==0);
+                    }
+                    int importable=CurseForgeImport.CountMissing(m,missing);
+                    if(importable>0)
+                    {
+                        Add(Box(Text("Get "+Format.Count(importable,"missing mod")+" through CurseForge",16,White,true),
+                            Text("Save the ZIP and import it as a temporary profile in CurseForge. When downloads finish, select that profile’s mods folder below. ModLink uses only exact matches. Keep the folder until your original profile finishes updating.",13),
+                            Row(Btn("Save missing mods ZIP…",()=>{
+                                var save=new SaveFileDialog{Title="Save missing mod references",Filter="CurseForge import (*.zip)|*.zip",
+                                    FileName=m.PackId+"-v"+m.Version+"-missing-mods.zip",DefaultExt=".zip",AddExtension=true};
+                                if(save.ShowDialog(Window)!=true)return;
+                                CurseForgeImport.SaveMissing(m,save.FileName,missing);
+                                Status("Import the ZIP in CurseForge, then use its mods folder here.");
+                            }),AsyncBtn("Use mods folder…","Checking downloaded mods…",async ct=>{
+                                string folder=Folder("Choose the mods folder containing the downloaded JARs");
+                                if(folder==null)return;
+                                Supply(await Task.Run(()=>MatchModsFolder(folder,missing,ct),ct));
+                            }))));
+                    }
                     var select=Lines(missing.Select(f=>f.Path),87,"Original files to supply");select.SelectedIndex=0;
-                    Add(Box(Text("Supply "+Format.Count(missing.Count,"original file"),16,Gold,true),
+                    Add(Box(Text((importable==missing.Count?"Or supply ":"Supply ")+Format.Count(missing.Count,"original file"),16,Gold,true),
                         Text("Choose a file to visit its official page, or locate one or more downloads. Only exact file matches will be used.",13),
                         select,Row(Btn("Open selected page",()=>{
                             if(select.SelectedIndex<0)return;
@@ -162,9 +211,7 @@ namespace ModLink
                             var picker=new OpenFileDialog{Multiselect=true,Title="Select downloaded originals"};
                             if(picker.ShowDialog(Window)!=true)return;
                             var paths=picker.FileNames;
-                            var matches=await Task.Run(()=>PlayerFiles.Match(paths,missing,ct),ct);
-                            foreach(var pair in matches)supplied[pair.Key]=pair.Value;
-                            ShowPlan(plan);Status(matches.Count==0?"No matching files found. Use the exact original from each author.":Format.Count(matches.Count,"matching file")+" selected.",matches.Count==0);
+                            Supply(await Task.Run(()=>PlayerFiles.Match(paths,missing,ct),ct));
                         }))));
                 }
                 Add(Text("Publisher key  ·  "+release.Fingerprint,12));

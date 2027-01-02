@@ -61,7 +61,7 @@ namespace ModLink
             }
         }
 
-        internal static HashSet<string> Compact(Manifest m,Profile profile,string folder,CancellationToken token,PublishRules rules=null)
+        internal static HashSet<string> Compact(Manifest m,Profile profile,string folder,CancellationToken token,Func<string,byte[]> outputFor=null)
         {
             var grouped=new HashSet<string>();
             var unique=new HashSet<string>();
@@ -84,7 +84,7 @@ namespace ModLink
                         {
                             token.ThrowIfCancellationRequested();
                             var file=m.Files[index];
-                            using Stream input=rules?.Output(file.Path) is byte[] generated
+                            using Stream input=outputFor?.Invoke(file.Path) is byte[] generated
                                 ? new MemoryStream(generated,false) : File.OpenRead(Policy.Destination(profile.Root,file.Path));
                             if(input.Length!=file.Size)throw new IOException("Rescan "+file.Path+" after changes.");
                             using var reader=new BinaryReader(input);

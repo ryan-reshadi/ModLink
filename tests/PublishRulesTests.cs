@@ -200,8 +200,102 @@ namespace ModLink
             selections=ScanMods();
             Check(!Row(optional).Include && !Row(omitted).Include && scripts.Select(Row).All(r=>r.Include && r.Bundle),
                 "script selections and explicit exclusions survive the next scan");
+            Check(Row("mods/external.jar").Method=="CurseForge","verified launcher reference is distinct from a manual link");
+            foreach(string contents in new[]{"base","addon","approved","owned","external"})
+                Write(Path.Combine(folder,"approved-bundles",Files.Key(contents)+".txt"),"Example license");
+            selections=ScanMods();
+            Check(selections.Where(r=>r.Required || r.CustomJar).All(r=>!r.ApprovedBundle) &&
+                selections.Single(r=>r.ApprovedBundle).Path=="mods/external.jar","rules and custom ownership take precedence");
+            Row("mods/external.jar").Bundle=false;
+            Check(Row("mods/external.jar").Method=="CurseForge" &&
+                Prepare(selections,6).Files.Single(f=>f.Path=="mods/external.jar").CurseForge?.Project==12,
+                "clearing Bundle retains the exact launcher reference");
             Directory.Move(folder,folder+"-offline");
+            Write(Path.Combine(folder,"approved-bundles",Files.Key("base")+".txt"),"Example license");
             Reject(()=>Scan(),"lost rule directory after publishing");
+
+            var creator=ProfileAt("licenses");var recipient=ProfileAt("recipient");
+            const string mod="mods/example.jar", bytes="original", zip="resourcepacks/example.zip";
+            const string license="Copyright © Example\r\nPermission to share this file.\r\n";
+            const string cdn="https://cdn.modrinth.com/data/abc/versions/def/example.jar";
+            string hash=Files.Key(bytes), companion="config/modlink/licenses/"+hash+".txt";
+            string receipt=Path.Combine(PublishRules.Folder(root,creator),"approved-bundles",hash+".txt");
+            string Game(string path)=>Path.Combine(creator.Root,path);
+            List<Selection> Choices()=>Publisher.SelectFiles(root,creator,Publisher.Previous(root,creator),Profiles.Inventory(creator));
+            Manifest Review(List<Selection> rows,int version=1)=>Publisher.Prepare(creator,"licenses","Demo","Tester",version,"",rows,token);
+            string Send(Manifest pack)=>Publisher.Export(root,creator,pack,root,token);
+            Write(Game(mod),bytes);Write(Game(zip),bytes);
+            Write(Game(companion),license);
+            var unapproved=Choices();
+            Check(!unapproved.Any(r=>r.ApprovedBundle || r.Bundle || r.Path==companion),
+                "a downloaded notice never grants permission or becomes a local receipt");
+            unapproved.Single(r=>r.Path==mod).File.Url=cdn;
+            Publisher.Save(root,creator,Review(unapproved),"tester/licenses",unapproved);
+            Write(receipt,license);
+            var approved=Choices();
+            var choice=approved.Single(r=>r.Path==mod);
+            Check(choice.Include && choice.CanSelect && choice.CanBundle && choice.Bundle && choice.ApprovedBundle &&
+                choice.Method=="Approved bundle" && !approved.Single(r=>r.Path==zip).Bundle,
+                "standalone approval defaults on only for a matching mod");
+            Reject(()=>Review(approved),"colliding game file at generated notice path");
+            File.Delete(Game(companion));
+            choice.Bundle=false;
+            Check(choice.Method=="Modrinth" && Review(approved).Files.Single().Url==cdn,
+                "clearing Bundle restores a previously verified Modrinth URL");
+            choice.Bundle=true;choice.Include=false;
+            approved.Single(r=>r.Path==zip).Include=true;
+            Check(Review(approved).Files.Single().Path==zip,"deselecting an approved mod also drops its notice");
+            approved=Choices();
+            var prepared=Review(approved);
+            Write(Game(mod),"replaced");
+            try { Review(approved);throw new Exception("Accepted changed approved mod after scan"); }
+            catch(IOException) { checks++; }
+            try { Send(prepared);throw new Exception("Exported changed approved mod after review"); }
+            catch(IOException) { checks++; }
+            Check(!Choices().Single(r=>r.Path==mod).Bundle,"a replaced binary loses its approval");
+            Write(Game(mod),bytes);
+            Write(receipt,"Updated license");
+            Reject(()=>Review(approved),"receipt changed after scan");
+            Reject(()=>Send(prepared),"receipt changed after review");
+            File.Delete(receipt);
+            Reject(()=>Send(prepared),"withdrawn approval");
+            Check(!Choices().Single(r=>r.Path==mod).Bundle,"existing release history is not permission");
+            foreach(string bad in new[]{""," \n","invalid\0contents",new string('x',65537)})
+            {
+                Write(receipt,bad);
+                Reject(()=>Choices(),"invalid or oversized license");
+            }
+            File.WriteAllBytes(receipt,new byte[]{0xC3,0x28});
+            Reject(()=>Choices(),"invalid UTF-8 license");
+            Write(receipt,license);
+            prepared.Files.RemoveAll(f=>f.Path==companion);
+            Reject(()=>Send(prepared),"notice removed after review");
+            Write(Game("mods/duplicate.jar"),bytes);
+            Reject(()=>Review(Choices()),"two bundled mods generating the same notice path");
+            File.Delete(Game("mods/duplicate.jar"));
+            for(int version=1;version<=2;version++)
+            {
+                bool grouped=version==2;
+                if(grouped)for(int n=0;n<24;n++)Write(Game("config/"+n+".txt"),n.ToString());
+                var rows=Choices();
+                foreach(var row in rows.Where(r=>r.Path.StartsWith("config/")))row.Include=true;
+                var pack=Review(rows,version);
+                var output=Send(pack);
+                var signed=Signing.Open(Path.Combine(output,"pack.json"));
+                var notice=signed.Manifest.Files.Single(f=>f.Path==companion);
+                string expected="example.jar\n\n"+license;
+                Check(notice.Source=="asset" && notice.Sha256==Files.Key(expected) &&
+                    signed.Manifest.Files.Single(f=>f.Path==mod).Sha256==hash && signed.Manifest.BundleApprovals.Count==0,
+                    "the license travels in the signed pack and the local receipt stays private");
+                Check(grouped ? pack.Blocks.Any(b=>b.Members.Any(i=>pack.Files[i].Path==companion)) :
+                    File.Exists(Path.Combine(output,notice.AssetName)),"grouped and single notices");
+                Sync.Apply(root,recipient,signed,Sync.Preview(root,recipient,signed),(f,d)=>PlayerFiles.Local(output,f,d),null);
+                Check(File.ReadAllText(Path.Combine(recipient.Root,companion))==expected &&
+                    File.ReadAllText(Path.Combine(recipient.Root,mod))==bytes && !File.Exists(Game(companion)),
+                    "player receives exact mod and complete notice without writing to the publisher profile");
+                Publisher.Save(root,creator,pack,"tester/licenses",rows);
+                Check(!Publisher.Previous(root,creator).RequiresRules,"approval-only profiles do not require custom rules");
+            }
             Console.WriteLine("Publisher rule checks passed: "+checks);
         }
     }

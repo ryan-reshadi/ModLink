@@ -40,7 +40,7 @@ namespace ModLink
             Add(Row(Btn(Blank(git.Login)?"Connect GitHub":"GitHub · "+git.Login,Settings)));
         }
 
-        internal void EditRelease(Profile p,List<Selection> choices,Publication prior,Manifest draft=null)
+        internal void EditRelease(Profile p,List<Selection> choices,Publication prior,Manifest draft=null,bool autoMatch=true)
         {
             int version=checked((prior.Last?.Version??0)+1);
             Begin("Creator","Select files","Release "+version+"  ·  "+p.Name+"   /   "+p.Launcher);
@@ -53,6 +53,10 @@ namespace ModLink
             var notes=Field("Release notes",draft?.Notes??"");notes.MaxLength=2000;
             Add(Pair(Labeled("Pack name",name),Labeled("Pack ID  ·  lowercase letters, digits and hyphens",id)));
             Add(Pair(Labeled("Publisher",author),Labeled("Release notes (optional)",notes)));
+            const string lookupLabel="Find exact Modrinth downloads on review (sends CurseForge mod hashes)";
+            var lookup=new CheckBox{IsChecked=autoMatch,Content=new TextBlock{Text=lookupLabel,TextWrapping=TextWrapping.Wrap}};
+            AutomationProperties.SetName(lookup,lookupLabel);
+            if(choices.Any(c=>c.File.CurseForge!=null))Add(lookup);
             var count=Add(Text("",14,Mint,true));
             if(choices.Any(r=>r.Required))
                 Add(Text("Profile rules lock required files, bundle the helper and remove private script blocks from the release copy.",13,Mint));
@@ -76,10 +80,13 @@ namespace ModLink
             void Count()
             {
                 int custom=choices.Count(f=>f.Include && f.CustomJar);
+                int approved=choices.Count(f=>f.Include && f.Bundle && f.ApprovedBundle);
                 count.Text=choices.Count(f=>f.Include)+" of "+choices.Count+" selected  ·  "+
                     Format.Count(choices.Count(f=>f.Include && f.Bundle),"bundled file")+"  ·  "+
+                    choices.Count(f=>f.Include && f.Method=="CurseForge")+" via CurseForge  ·  "+
                     Format.Count(choices.Count(f=>f.Include && f.Method.StartsWith("Manual")),"manual file")+
-                    (custom>0?"  ·  "+Format.Count(custom,"custom mod")+" bundled automatically":"");
+                    (custom>0?"  ·  "+Format.Count(custom,"custom mod")+" bundled automatically":"")+
+                    (approved>0?"  ·  "+Format.Count(approved,"approved bundle"):"");
             }
             // Bind only visible rows. Recount after a user toggle or a bulk selection.
             list.AddHandler(CheckBox.ClickEvent,new RoutedEventHandler((s,e)=>Count()));
@@ -92,7 +99,7 @@ namespace ModLink
             Add(Pair(Labeled("Filter by path",filter),Stack(Text("Selection",13,White,true),
                 Row(Btn("Select visible",()=>Toggle(true)),Btn("Clear visible",()=>Toggle(false))))));
             if(added.Count!=0)Add(onlyNew);
-            Add(Text("Select files on the left. Choosing a file does not give permission to bundle it. Use Bundle only for copies you have permission to distribute. Other files use a download link or need the original file from its author.",13));
+            Add(Text("Select files on the left. Use Bundle only for files you have permission to distribute. Approved bundles include a license notice. Review shows the final download sources.",13));
             var header=FileColumnHeader();
             Add(header);
             Add(list);
@@ -111,13 +118,16 @@ namespace ModLink
                 string packId=id.Text.Trim(),title=name.Text.Trim(),creator=author.Text.Trim(),changes=notes.Text.Trim();
                 if(!Policy.ValidId(packId))throw new InvalidOperationException("Use 3–64 lowercase letters, digits or hyphens, starting with a letter or digit.");
                 if(Blank(creator)||Blank(title)||!choices.Any(f=>f.Include))throw new InvalidOperationException("Enter a pack name and publisher, then choose files.");
-                var m=await Task.Run(()=>{
+                bool automatic=lookup.IsChecked==true;
+                string warning=null;
+                var m=await Task.Run(async ()=>{
                     var prepared=Publisher.Prepare(checkedProfile,packId,title,creator,version,changes,choices,ct,prior.Last);
                     // Show privacy problems while the selection can still be edited. Export checks again.
                     if(prepared.RequiresRules)Publisher.CheckRules(state,checkedProfile,prepared,ct);
+                    if(automatic)warning=await Distribution.ResolveAsync(checkedProfile,prepared,ct);
                     return prepared;
                 },ct);
-                ReviewRelease(p,choices,prior,m);
+                ReviewRelease(p,choices,prior,m,automatic,warning);
             },true), AsyncBtn("Match on Modrinth","Looking up exact file matches…",async ct=>{
                 var mods=choices.Where(c=>c.Include&&!c.Bundle&&c.Path.StartsWith("mods/",StringComparison.OrdinalIgnoreCase)).Select(c=>c.File).ToList();
                 if(mods.Count==0)throw new InvalidOperationException("Select mods with bundling turned off first.");
@@ -128,23 +138,35 @@ namespace ModLink
             }),Btn("Cancel",Creator)));
         }
 
-        internal void ReviewRelease(Profile p,List<Selection> choices,Publication prior,Manifest m)
+        internal void ReviewRelease(Profile p,List<Selection> choices,Publication prior,Manifest m,bool autoMatch=true,string warning=null)
         {
             Begin("Creator","Review release "+m.Version,m.Name+"  ·  "+m.Publisher+"   /   "+Details(p));
             var review=Publisher.DescribeItems(m,prior.Last);
             var bundled=m.Files.Where(f=>f.Source=="asset").ToList();
-            int manual=m.Files.Count(f=>f.Source=="manual");
-            Add(Text(Format.Count(m.Files.Count,"file")+"  ·  "+Format.Bytes(bundled.Sum(f=>f.Size))+" bundled  ·  "+
-                Format.Count(m.Files.Count(f=>f.Source=="modrinth"),"Modrinth file")+"  ·  "+Format.Count(manual,"manual file"),15,Mint,true));
+            int imported=CurseForgeImport.Count(m);
+            int launcher=CurseForgeImport.CountMissing(m,m.Files);
+            int manual=m.Files.Count(f=>f.Source=="manual")-launcher;
+            var mods=m.Files.Where(f=>f.Path.StartsWith("mods/",StringComparison.OrdinalIgnoreCase)).ToList();
+            Add(Text(Format.Count(m.Files.Count,"file")+"  ·  "+Format.Bytes(bundled.Sum(f=>f.Size))+" bundled",15,Mint,true));
+            if(mods.Count>0)Add(Text(Format.Count(mods.Count,"mod")+"  ·  "+mods.Count(f=>f.Source=="asset")+" bundled  ·  "+
+                mods.Count(f=>f.Source=="modrinth")+" via Modrinth  ·  "+launcher+" via CurseForge only  ·  "+
+                (mods.Count(f=>f.Source=="manual")-launcher)+" manual",14,Mint,true));
+            if(!Blank(warning))Add(Text(warning,13,Gold));
             if(!Blank(m.Notes))Add(Text(m.Notes));
             if(m.RequiresRules)
                 Add(Text("Helper included and private commands removed. The original game files stay unchanged.",13,Mint));
             var custom=choices.Where(r=>r.CustomJar && r.Include).Select(r=>Path.GetFileName(r.Path)).ToList();
             if(custom.Count>0)Add(Text("Automatically bundled from mods — "+string.Join(", ",custom),13,Mint));
+            var approved=choices.Where(r=>r.Include && r.Bundle && r.ApprovedBundle).Select(r=>Path.GetFileName(r.Path)).ToList();
+            if(approved.Count>0)Add(Text("Bundled with reviewed license notices — "+string.Join(", ",approved),13,Mint));
+            if(launcher>0)
+            {
+                var cf=new HashSet<string>(m.Files.Where(f=>f.Source=="manual" && f.CurseForge!=null).Select(f=>f.Path));
+                foreach(var item in review.Where(i=>cf.Contains(i.Path)))item.Detail="CurseForge";
+            }
             Add(ReviewList(review.OrderBy(i=>i.Kind=="Keep"),176,"Release changes"));
-            int imported=CurseForgeImport.Count(m);
-            if(imported>0)Add(Text("The first-install CurseForge ZIP will reference "+Format.Count(imported,"mod")+". Players with matching files can reuse them.",13,Mint));
-            if(manual>0)Add(Text("For remaining manual files, players need the exact version from its author. You can also try Match on Modrinth.",13,Gold));
+            if(imported>0)Add(Text("The first-install ZIP references "+Format.Count(imported,"mod")+", including any also on Modrinth. Existing players can import just the missing CurseForge mods.",13,Mint));
+            if(manual>0)Add(Text(Format.Count(manual,"manual file")+" still needed from the original authors. You can also try Match on Modrinth.",13,Gold));
             const string permissionCopy="I reviewed the file list and removals. I have permission to share all bundled content and checked it for private information.";
             var permission=Add(new CheckBox{Content=new TextBlock{Text=permissionCopy,TextWrapping=TextWrapping.Wrap}});
             AutomationProperties.SetName(permission,permissionCopy);
@@ -162,7 +184,7 @@ namespace ModLink
                 Publisher.Save(state,p,m,prior.Invite,choices);
                 Complete(m,folder,false,Signing.Open(Path.Combine(folder,"pack.json")).Fingerprint);
             },true);
-            Pin(Row(local,Btn("Edit selection",()=>EditRelease(p,choices,prior,m))));
+            Pin(Row(local,Btn("Edit selection",()=>EditRelease(p,choices,prior,m,autoMatch))));
             if(Blank(git.Login))
             {
                 Add(Box(Text("GitHub publishing",17,White,true),Text("Connect GitHub under Settings before preparing a public release. Local releases work without sign-in.")));
@@ -205,7 +227,7 @@ namespace ModLink
                 Text("Players can compare this fingerprint with you before accepting their first install.",13),
                 Row(Btn("Copy fingerprint",()=>{Clipboard.SetText(fingerprint);Status("Copied.");}))));
             OfferCurseForge(m);
-            Add(Text("Your selections were saved. Review new mods and recheck Bundle for any JAR or ZIP files outside your automatic publishing rules.",13));
+            Add(Text("Your selections were saved. Review new mods and recheck Bundle for any JAR or ZIP files outside your approvals and publishing rules.",13));
         }
 
         internal void Settings()

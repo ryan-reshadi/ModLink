@@ -23,9 +23,32 @@ A code push updates the application source. A **pack release** changes the files
 3. Choose a permanent pack ID, for example `game-night`. Use a different editable source profile and ID for each independent pack. Enter a publisher name that friends will recognize.
 4. The left checkbox puts an item in the release. The right **Bundle** checkbox includes a copy of its contents. Active mods are suggested automatically. Keep third-party JARs unbundled unless their permissions allow redistribution.
 5. To select a group, enter a precise prefix such as `kubejs/server_scripts/`, inspect the filtered list, then click **Select visible**. Repeat for shared assets, data and separate configuration files. Clear the filter before final review. Check scripts and configs for credentials, server details, local paths and personal settings. A filename check cannot establish that sharing a file is safe.
-6. **Match on Modrinth** is optional. It sends the selected unbundled mod hashes to Modrinth to look up exact downloadable matches. Other mods can use the launcher's import references, existing installations or manual files.
-7. Click **Review release**. Check the additions, removals, unbundled files and script changes. For a private first trial, choose **Save local release** outside the profile. Zip the entire resulting folder and send it through a private channel. Players extract it before opening `pack.json`. The publisher fingerprint should be verified through a trusted channel.
+6. Choose whether to [look up exact matches](#how-modlink-chooses-a-source). Automatic lookup for eligible CurseForge mods starts enabled. Clear **Find exact Modrinth downloads on review** to keep all hashes local during review.
+7. Click **Review release**. Check the additions, removals, download sources, manual files and script changes. For a private first trial, choose **Save local release** outside the profile. Zip the entire resulting folder and send it through a private channel. Players extract it before opening `pack.json`. The publisher fingerprint should be verified through a trusted channel.
 8. For a stable online invite, use a dedicated pack repository and follow [GitHub setup](GITHUB.md). **Publish publicly** makes the pack contents and metadata visible to everyone. Public GitHub invites work without a GitHub account on the player side. Do not upload private packs or restricted mod files.
+
+## How ModLink chooses a source
+
+ModLink checks the selected files when you review a release. Existing players reuse exact matches from their profile, so a file counted as manual on the publisher side may already be ready for a player.
+
+- **Bundle** includes the installed JAR in the release. Your custom mod rules and [exact JAR approvals](#approve-an-exact-jar-for-redistribution) can select this automatically.
+- **Modrinth** supplies exact downloads for unbundled mods. ModLink can reuse a verified link from an unchanged file in the previous release. By default, **Review release** looks up selected, unbundled JARs that have verified public CurseForge references and still need a download link. The request sends SHA-512 hashes to Modrinth. JAR contents and local paths stay on your computer.
+- **Match on Modrinth** lets you explicitly check all selected unbundled mods, including those outside the automatic lookup. Review the selection before confirming the request, especially if it includes private mods.
+- **CurseForge** can install mods by project and file ID. A mod with both sources counts under Modrinth in the publisher review and under CurseForge in the first-install preview. Each screen counts it once. An existing profile uses the Modrinth download when available. For missing mods with only CurseForge IDs, players can use a [temporary CurseForge import](PLAYER.md#restricted-or-manual-mods).
+- **Manual files** still require an exact original when no other method can supply it. ModLink offers the author’s page when available.
+
+If the automatic lookup times out or encounters a network error, ModLink keeps the original sources and shows a warning. Use **Edit selection → Review release** to retry. Players receive new sources when you publish a new pack release. Updating the ModLink app alone leaves previously signed releases unchanged.
+
+## Approve an exact JAR for redistribution
+
+Use this option only after you verify permission to redistribute the specific build and check the license requirements. ModLink checks the file contents against your approval. It cannot determine permission from a mod name or license label.
+
+1. Find the source profile’s record under `%LOCALAPPDATA%\ModLink\published` after an export. The JSON filename without `.json` is the profile key. Create `%LOCALAPPDATA%\ModLink\publish-rules\<profile-key>\approved-bundles\` if needed. This folder works on its own without `rules.json` or a helper mod.
+2. Get the lowercase SHA-256 of the installed JAR. For example, in PowerShell run `(Get-FileHash -LiteralPath 'D:\Minecraft\Instances\Example\mods\example.jar' -Algorithm SHA256).Hash.ToLowerInvariant()`.
+3. Save the full verified license text, including required notices, as `<sha256>.txt` in `approved-bundles`. Use plain UTF-8 text up to 64 KiB. The text goes to players, so leave out private notes.
+4. Scan again. **Bundle** starts checked for that exact JAR. Clear it to use another source or deselect the mod to omit it. Review the JAR and generated `config/modlink/licenses/<sha256>.txt` together before exporting. ModLink adds the JAR filename above the license in the release copy.
+
+A different build needs a new approval even if the filename stays the same. If either file changes during review, rescan. A license installed in a game profile never grants approval to publish that JAR.
 
 ## Profiles with local publishing rules
 
@@ -43,13 +66,13 @@ For your own mods, the profile rules can also turn on **Bundle** automatically. 
 - `ApprovedJarHashes` lists SHA-256 digests for exact custom builds you already approved.
 - `OwnedCurseForgeProjects` lists numeric IDs of projects you own. ModLink checks the installed file against the launcher's file hashes before using the project ID.
 
-Other JARs keep their usual download or manual selection settings. A filename alone never authorizes a copy. A change to a matched file between scan and review requires another scan.
+Other JARs follow the [source selection rules](#how-modlink-chooses-a-source). A filename alone never authorizes a copy. A change to a matched file between scan and review requires another scan.
 
 The rules identify whole blocks of script lines by their contents, so editing other lines can move the blocks safely. ModLink stops if a reviewed block changes or repeats, or the helper or its dependency changes. Inspect the affected files before updating the local rules.
 
 ## First install for friends
 
-**Already have the pack?** Add your existing editable game folder in **Play / Update**. Browse to the extracted `pack.json` or paste the public invite, then click **Check for updates**. Check the paths and fingerprint. Approving **Adopt** lets future releases replace or remove that exact file. Extra personal mods remain and may conflict with a different version of the same mod.
+**Already have the pack?** Add your existing editable game folder in **Play / Update**. Browse to the extracted `pack.json` or paste the public invite, then click **Check for updates**. Check the paths and fingerprint. Approving **Adopt** lets future releases replace or remove that exact file. For missing originals, use [the temporary ZIP or individual downloads](PLAYER.md#restricted-or-manual-mods). Extra personal mods remain and may conflict with a different version of the same mod.
 
 **Starting fresh with CurseForge?** Preview the invite first. With another profile selected, use **Add profile → Enter an invite**. Where available, choose **Save CurseForge ZIP**. This optional ZIP lists verified project and file IDs. Import it once in CurseForge to create a new profile. Before pressing Play, select that profile in ModLink, check the same invite and complete **Install and link**. The ZIP omits configs and scripts. ModLink supplies those and verifies the installed JARs. See [CurseForge’s import instructions](https://support.curseforge.com/support/solutions/articles/9000197912).
 

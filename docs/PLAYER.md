@@ -9,7 +9,7 @@ ModLink updates one Minecraft Java profile that you choose. Your launcher keeps 
 
 If you already have a ModLink shortcut to a different copy, setup keeps it and names the new shortcut **ModLink (installed)**.
 
-For a portable copy, download the [portable ZIP](https://github.com/ryan-reshadi/ModLink/releases/download/v0.3.3/ModLink-portable.zip), choose **Extract All** and open `ModLink.exe` in a writable local folder. You can switch to setup later under the same Windows account. After checking your profile links in the installed app, you can delete the old portable copy.
+For a portable copy, download the [portable ZIP](https://github.com/ryan-reshadi/ModLink/releases/download/v0.3.4/ModLink-portable.zip), choose **Extract All** and open `ModLink.exe` in a writable local folder. You can switch to setup later under the same Windows account. After checking your profile links in the installed app, you can delete the old portable copy.
 
 To uninstall, find **ModLink** under **Windows Settings → Apps** and choose **Uninstall**. Your Minecraft profiles and ModLink data in `%LOCALAPPDATA%\ModLink` stay on the computer.
 
@@ -32,7 +32,7 @@ Use this path when your launcher profile exists with the right Minecraft version
 1. Close Minecraft. In **Play / Update**, choose **Add profile → Choose game folder** or **Find profiles**, then check the versions on **Confirm profile** and choose **Use this profile**. You can also select an existing profile in the sidebar.
 2. Paste the creator's invite, or choose **Browse…** to open `pack.json` in a release folder. The example invite is a placeholder.
 3. Choose **Check for updates**. Verify the publisher and fingerprint. If your versions differ, switch to a compatible profile or use **Add profile → Enter an invite** to preview the requirements.
-4. Review additions, updates, removals, repairs, adoptions and conflicts. **Adopt** means a matching local file will join the managed set. Extra local files stay where they are and can still affect the pack.
+4. Review additions, updates, removals, repairs, adoptions and conflicts. **Adopt** means a matching local file will join the managed set. Extra local files stay where they are and can still affect the pack. If ModLink asks for [missing originals](#restricted-or-manual-mods), supply them before continuing.
 5. Read the trust confirmation. Tick **Minecraft is closed. I trust this publisher’s mods and scripts and approve the listed changes, including future management of adopted files.** Then choose **Install and link**. On later releases the button says **Apply update**. Tick **Open my launcher after the update** if you want ModLink to open it.
 
 ![Review changes and confirm trust](images/install.png)
@@ -51,18 +51,29 @@ If the button is missing, check for duplicate mods, multiple local matches or a 
 Use this path when you do not have a compatible profile yet. The launcher still installs Minecraft, the loader and Java.
 
 1. If another profile is selected, choose **Add profile → Enter an invite**. Paste the invite or open `pack.json`, then choose **Preview invite**. Note the Minecraft version, loader and loader version shown on **Choose a compatible profile**.
-2. Create an empty custom profile in your launcher with those exact versions. Close the launcher if it locks the profile. Choose **Choose profile**. On the **Add a profile** page, select its game folder with **Choose game folder** or **Find profiles**. Confirm the versions and choose **Use this profile**. ModLink keeps your invite for the next check.
-3. Optional for CurseForge: on the preview, choose **Save CurseForge ZIP**, import it once in CurseForge to create a new profile, then select that profile in ModLink. The ZIP lists mod IDs only. ModLink still installs configs, scripts and other files.
+2. Create an empty custom profile in your launcher with those exact versions. If you use CurseForge and see **Save CurseForge ZIP**, you can instead import that ZIP once in CurseForge to create your profile. Check the publisher key before importing. The ZIP lists exact project and file IDs for the launcher.
+3. Close the launcher if it locks the profile. In ModLink, choose **Choose profile**. On the **Add a profile** page, select the new game folder with **Choose game folder** or **Find profiles**. Confirm the versions and choose **Use this profile**. ModLink keeps your invite for the next check.
 4. Choose **Check for updates**, review the changes, tick the trust confirmation and choose **Install and link**. Then choose **Open launcher** or press Play in your launcher.
 
-If a **Supply … original file** box appears, see the next section before you install.
+**Why does the ZIP cover fewer mods than the pack?** The preview counts each mod once. For example, a pack with 93 mods can have 88 via CurseForge and 5 bundled. CurseForge handles the 88 references. ModLink verifies the installed files and supplies the other 5, plus shared configs and scripts. The preview also lists separate Modrinth and manual files when applicable. Finish **Install and link** before playing.
 
 ## Restricted or manual mods
 
-Some mods are not bundled. ModLink shows them as **manual download** in the change list. After you choose **Check for updates**, a **Supply … original file** box lists each missing original.
+ModLink reuses exact copies already in your profile and gets bundled files and Modrinth downloads during installation. Some bundled mods include a license under `config/modlink/licenses/`. After you resolve any conflicts, ModLink lists any originals you still need to supply.
+
+### Get missing mods through CurseForge
+
+If **Save missing mods ZIP…** appears, you can get several missing files in one launcher import while keeping your current profile.
+
+1. Leave the original profile selected in ModLink. Choose **Save missing mods ZIP…**. This ZIP lists only the missing manual mods with exact CurseForge IDs.
+2. Import the ZIP into CurseForge as a temporary profile. Its name ends in `-missing-mods`. Wait for the downloads to finish. You can leave the temporary profile unplayed.
+3. Return to the same review in ModLink. Choose **Use mods folder…** and select the temporary profile’s `mods` folder. ModLink checks the JARs directly in that folder and accepts only matches for the required size and SHA-256 hash. A matching filename alone is insufficient.
+4. Supply any remaining files individually. Keep the temporary profile until **Install and link** or **Apply update** finishes. Afterward you can remove that temporary profile from CurseForge. Play from your original profile.
+
+### Supply individual files
 
 - Select a file in the list. If the author has a download page, choose **Open selected page** and download the exact version from its author. Some files have no page.
-- Choose **Locate files…** and select one or more downloaded originals. ModLink uses only exact content matches. If nothing matches, choose **Back** and find the exact version.
+- Choose **Locate files…** and select one or more downloaded originals. If nothing matches, check the requested version and try again. Keep the originals in place until the update finishes.
 - Supply every listed original. The install button appears only when no required file is missing and no conflict remains.
 
 ## Keep it updated

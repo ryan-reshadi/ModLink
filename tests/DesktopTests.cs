@@ -394,6 +394,44 @@ namespace ModLink
             Check(HasButton("Apply update") && Descend(panel).OfType<CheckBox>().First().IsChecked==false,
                 "linked overwrite requires fresh update approval");
 
+            // A temporary CurseForge import supplies missing originals without switching profiles.
+            var imports=new Manifest{PackId="lantern-game",Name="Lantern Lake",Version=1,Publisher="Creator",
+                Minecraft="1.20.1",Loader="forge",LoaderVersion="47.4.0"};
+            imports.Files.Add(new PackFile{Path="mods/candle.jar",Source="manual",Sha256=Files.Key("wax"),Size=3,
+                Url="https://www.curseforge.com/minecraft/mc-mods/candle/files/42",CurseForge=new CurseReference{Project=1,File=42}});
+            imports.Files.Add(new PackFile{Path="mods/light.jar",Source="modrinth",Sha256=Files.Key("sun"),Size=3,
+                Url="https://cdn.modrinth.com/data/light/versions/v/light.jar",CurseForge=new CurseReference{Project=2,File=43}});
+            imports.Files.Add(new PackFile{Path="mods/lamp.jar",Source="asset",Sha256=Files.Key("led"),Size=3});
+            imports.Files.Add(new PackFile{Path="mods/fire.jar",Source="manual",Sha256=Files.Key("hot"),Size=3});
+            var importRoot=Directory.CreateDirectory(Path.Combine(root,"import-target")).FullName;
+            File.Copy(Path.Combine(game,"minecraftinstance.json"),Path.Combine(importRoot,"minecraftinstance.json"));
+            var importPath=Path.Combine(root,"missing-mods.json");
+            File.WriteAllBytes(importPath,Signing.Sign(state,imports));
+            d.Player(true);
+            Descend(panel).OfType<TextBox>().Single().Text=importPath;
+            Click("Preview invite");Wait();Render("curseforge-first-install");
+            Check(Descend(panel).OfType<TextBlock>().Any(t=>t.Text.Contains("4 mods total")) &&
+                Descend(panel).OfType<TextBlock>().Any(t=>t.Text.Contains("2 via CurseForge") &&
+                    t.Text.Contains("1 bundled") && t.Text.Contains("1 manual")),"import breakdown counts each mod once");
+            Click("Choose profile");d.Inspect(Profiles.Inspect(importRoot));Layout(1030,735);
+            Click("Use this profile");Layout(1030,735);
+            Click("Check for updates");Wait();Render("curseforge-missing");CheckAccessible("missing mods");
+            Check(Descend(panel).OfType<TextBlock>().Any(t=>t.Text.Contains("candle.jar  ·  CurseForge import")),
+                "review distinguishes launcher files from standalone manual downloads");
+            Check(HasButton("Save missing mods ZIP…") && HasButton("Use mods folder…") && HasButton("Locate files…") &&
+                !HasButton("Install and link") && Descend(panel).OfType<TextBlock>().Any(t=>t.Text.Contains("1 missing mod through CurseForge")),
+                "a missing CurseForge mod offers one temporary import alongside manual selection");
+            var tempMods=Directory.CreateDirectory(Path.Combine(root,"temporary","mods")).FullName;
+            File.WriteAllText(Path.Combine(tempMods,"renamed.jar"),"wax");
+            File.WriteAllText(Path.Combine(tempMods,"automatic.jar"),"sun");
+            File.WriteAllText(Path.Combine(tempMods,"fire.jar"),"bad");
+            File.WriteAllText(Path.Combine(tempMods,"fire.jar.disabled"),"hot");
+            Directory.CreateDirectory(Path.Combine(tempMods,"nested"));
+            File.WriteAllText(Path.Combine(tempMods,"nested","fire.jar"),"hot");
+            var matches=Desktop.MatchModsFolder(tempMods,imports.Files,CancellationToken.None);
+            Check(matches.Count==1 && matches[Files.Key("wax")]==Path.Combine(tempMods,"renamed.jar") &&
+                !Directory.Exists(Path.Combine(importRoot,"mods")),"only exact, active top-level manual JARs are selected without installing");
+
             // A long list shows the inner scrollbar; headers must line up with the narrowed rows.
             string many=Directory.CreateDirectory(Path.Combine(root,"many")).FullName;
             File.WriteAllText(Path.Combine(many,"minecraftinstance.json"),File.ReadAllText(Path.Combine(game,"minecraftinstance.json")));

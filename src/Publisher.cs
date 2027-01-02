@@ -36,6 +36,8 @@ namespace ModLink
         internal byte[] ReleaseCopy { get; private set; }
         internal bool Required { get; set; }
         internal bool CustomJar { get; set; }
+        internal BundleApproval Approval { get; set; }
+        public bool ApprovedBundle => Approval!=null;
         internal bool LocalBuild { get; set; }
         internal bool NewScript { get; set; }
         public bool CanSelect => !Required;
@@ -49,15 +51,19 @@ namespace ModLink
         }
         public Candidate File { get; set; }
         public string Path => File.Path;
-        public string Method => Bundle ? "In release" : Policy.ValidUrl("modrinth",File.Url) ? "Modrinth" :
+        public string Method => Bundle ? (ApprovedBundle ? "Approved bundle" : "In release") :
+            Policy.ValidUrl("modrinth",File.Url) ? "Modrinth" :
+            File.CurseForge!=null && File.MatchedHash!=null ? "CurseForge" :
             string.IsNullOrEmpty(File.Url) ? "Manual file" : "Manual link";
         // Selecting a file only adds it to the release. Only Bundle includes a copy.
         public string SourceHelp => ReleaseCopy!=null ? "This profile's publishing rules prepare and bundle this file automatically." :
             CustomJar ? "This profile automatically bundles the installed copy of this custom mod when selected." :
+            ApprovedBundle && Bundle ? "This exact mod is approved for redistribution with its license notice, so clear Bundle to use another source." :
             NewScript ? "New KubeJS scripts are bundled automatically. Clear the left checkbox to leave this script out." :
             Method == "In release" ?
             "A copy of this file is included in the release, so use Bundle only when you have permission to distribute it." :
             Method == "Modrinth" ? "Players download the exact file from Modrinth using the recorded link, so no copy is bundled." :
+            Method == "CurseForge" ? "Players can import the exact mod through CurseForge or supply the matching file." :
             Method == "Manual link" ? "Selecting this file records the author’s download page, and players must supply the exact file after opening it." :
             "Selecting this file adds it to the release but does not allow bundling a copy, so players must supply the exact original from its author.";
         public string IncludeName => "Include " + Path;
@@ -86,10 +92,14 @@ namespace ModLink
         public static List<Selection> SelectFiles(string state,Profile profile,Publication prior,List<Candidate> files)
         {
             var selections=Restore(files,prior.Last,prior.SkippedMods);
-            var rules=PublishRules.Load(state,profile,prior.Last?.PackId,prior.RequiresRules);
+            var rules=LoadRules(state,profile,prior.Last?.PackId,prior.RequiresRules);
             rules?.Apply(profile,prior,selections);
+            BundleApproval.Apply(state,profile,selections,prior.Last);
             return selections;
         }
+
+        static PublishRules LoadRules(string state,Profile profile,string id,bool required) =>
+            !required && BundleApproval.OnlyApprovals(state,profile) ? null : PublishRules.Load(state,profile,id,required);
 
         public static List<Selection> Restore(List<Candidate> files, Manifest last, List<string> skippedMods=null)
         {
@@ -133,6 +143,8 @@ namespace ModLink
             foreach (var row in selection.Where(s=>s.Include).OrderBy(s=>s.Path,StringComparer.OrdinalIgnoreCase))
             {
                 token.ThrowIfCancellationRequested();
+                if(BundleApproval.IsNotice(row.Path))
+                    throw new InvalidDataException("This path is reserved for generated mod licenses. Deselect "+row.Path);
                 if(row.ReleaseCopy!=null)
                 {
                     manifest.RequiresRules=true;
@@ -156,6 +168,7 @@ namespace ModLink
                     Url=row.Bundle || !Policy.ValidUrl(source,url) ? "" : url,
                     CurseForge=!row.Bundle && row.File.MatchedHash==digest ? row.File.CurseForge : null
                 });
+                if(row.Bundle && row.ApprovedBundle)row.Approval.AddNotice(profile,manifest,row.Path,digest);
             }
             Policy.Validate(manifest);
             return manifest;
@@ -185,7 +198,7 @@ namespace ModLink
 
         internal static PublishRules CheckRules(string state,Profile profile,Manifest manifest,CancellationToken token)
         {
-            var rules=PublishRules.Load(state,profile,manifest.PackId,manifest.RequiresRules || Previous(state,profile).RequiresRules);
+            var rules=LoadRules(state,profile,manifest.PackId,manifest.RequiresRules || Previous(state,profile).RequiresRules);
             rules?.Validate(profile,manifest,token);
             return rules;
         }
@@ -195,6 +208,8 @@ namespace ModLink
             Policy.Validate(manifest);
             if (profile.Locked) throw new InvalidOperationException("Choose an editable instance.");
             var rules=CheckRules(state,profile,manifest,token);
+            var notices=BundleApproval.Outputs(state,profile,manifest,token);
+            byte[] Generated(string path)=>notices.TryGetValue(path,out var bytes)?bytes:rules?.Output(path);
             string root=Path.GetFullPath(output).TrimEnd('\\')+"\\";
             if (root.StartsWith(Path.GetFullPath(profile.Root).TrimEnd('\\')+"\\",StringComparison.OrdinalIgnoreCase))
                 throw new IOException("Choose a release folder outside the game instance.");
@@ -205,11 +220,11 @@ namespace ModLink
             Directory.CreateDirectory(temp);
             try
             {
-                var grouped=AssetBlocks.Compact(manifest,profile,temp,token,rules);
+                var grouped=AssetBlocks.Compact(manifest,profile,temp,token,Generated);
                 foreach(var file in manifest.Files)
                 {
                     token.ThrowIfCancellationRequested();
-                    byte[] generated=rules?.Output(file.Path);
+                    byte[] generated=Generated(file.Path);
                     if(generated!=null)
                     {
                         if(!grouped.Contains(file.Sha256))
@@ -258,7 +273,7 @@ namespace ModLink
             var skipped=choices?.Where(f=>f.File.Suggested&&!f.Include).Select(f=>f.Path).ToList();
             Json.Write(Record(state,profile),new Publication{Last=manifest, Invite=invite, SkippedMods=skipped,
                 CustomBuildHashes=choices?.Where(r=>r.LocalBuild && r.Include).Select(r=>r.File.MatchedHash).Distinct().ToList(),
-                RequiresRules=manifest.RequiresRules || Directory.Exists(PublishRules.Folder(state,profile)),
+                RequiresRules=manifest.RequiresRules || (Directory.Exists(PublishRules.Folder(state,profile)) && !BundleApproval.OnlyApprovals(state,profile)),
                 SeenPaths=choices?.Select(f=>f.Path).ToList()});
         }
     }

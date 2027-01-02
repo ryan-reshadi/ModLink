@@ -91,6 +91,7 @@ namespace ModLink
             var target=Path.Combine(root,"import.zip");
             CurseForgeImport.Save(pack,target);
             Reject<IOException>(()=>CurseForgeImport.Save(pack,target),"preserve existing ZIP");
+            MissingModsTest(root,pack);
             pack.Files[0].CurseForge.File++;
             Reject<InvalidDataException>(()=>CurseForgeImport.Create(pack),"mismatched source ID");
             Put(folder, "minecraftinstance.json",exact.Replace("\"exportDisabledReason\":0","\"exportDisabledReason\":1"));
@@ -140,6 +141,46 @@ namespace ModLink
             DatabaseTest(root);
             ResolverTest(root);
             Console.WriteLine("Profile and Modrinth checks passed: " + checks);
+        }
+
+        static void MissingModsTest(string root,Manifest original)
+        {
+            var pack=Json.Decode<Manifest>(Json.Encode(original));
+            var sample=pack.Files.Single();
+            pack.Files.Add(new PackFile { Path="mods/available.jar", Source="manual", Sha256=Files.Key("available"), Size=9,
+                Url="https://www.curseforge.com/minecraft/mc-mods/available/files/456",
+                CurseForge=new CurseReference{Project=43,File=456} });
+            pack.Files.Add(new PackFile { Path="mods/automatic.jar", Source="modrinth", Sha256=Files.Key("auto"), Size=4,
+                Url="https://cdn.modrinth.com/data/automatic/versions/v/automatic.jar",
+                CurseForge=new CurseReference{Project=44,File=789} });
+            pack.Files.Add(new PackFile { Path="mods/manual.jar", Source="manual", Sha256=Files.Key("manual"), Size=6 });
+            pack.Files.Add(new PackFile { Path="mods/local.jar", Source="asset", Sha256=Files.Key("local"), Size=5 });
+            var release=Signing.Verify(Signing.Sign(root,pack));
+            string profileRoot=Directory.CreateDirectory(Path.Combine(root,"existing")).FullName;
+            var profile=new Profile{Root=profileRoot,Loader=pack.Loader,LoaderVersion=pack.LoaderVersion,Minecraft=pack.Minecraft};
+            Put(profileRoot,"mods/available.jar","available");
+            var downloads=Sync.Preview(root,profile,release).Downloads;
+            Check(CurseForgeImport.Count(release.Manifest)==3 && CurseForgeImport.CountMissing(release.Manifest,downloads)==1,
+                "helper excludes present mods, automatic sources and mods without import IDs");
+            var needed=downloads.Single(f=>f.Path==sample.Path);
+            needed.CurseForge=new CurseReference{Project=999,File=999};
+            var filename=Path.Combine(root,"missing.zip");
+            CurseForgeImport.SaveMissing(release.Manifest,filename,downloads);
+            using(var zip=ZipFile.OpenRead(filename))
+            {
+                using var reader=new StreamReader(zip.GetEntry("manifest.json").Open());
+                string json=reader.ReadToEnd();
+                dynamic spec=new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(json);
+                Check(zip.Entries.Count==2 && zip.GetEntry("overrides/").Length==0 &&
+                    spec["name"]==pack.PackId+"-missing-mods" && ((System.Collections.ICollection)spec["files"]).Count==1 &&
+                    spec["files"][0]["projectID"]==42 && spec["files"][0]["fileID"]==123 &&
+                    !json.Contains("http") && !json.Contains(".jar"),"helper uses only signed IDs and a distinct profile name");
+            }
+            Reject<IOException>(()=>CurseForgeImport.SaveMissing(release.Manifest,filename,downloads),"helper never replaces an existing ZIP");
+            var remaining=downloads.Where(f=>f.Path!=sample.Path);
+            Reject<InvalidDataException>(()=>CurseForgeImport.CreateMissing(release.Manifest,remaining),"supplied files drop out of helper");
+            needed.Sha256=Files.Key("stale");
+            Check(CurseForgeImport.CountMissing(release.Manifest,downloads)==0,"helper ignores stale download hashes");
         }
 
         // Only for generating a synthetic database inside the test sandbox.

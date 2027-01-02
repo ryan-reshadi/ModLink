@@ -10,7 +10,8 @@ namespace ModLink
         public static int Main(string[] args)
         {
             var bin=Path.GetFullPath(AppDomain.CurrentDomain.BaseDirectory);
-            var run=Path.Combine(bin,"check-"+Guid.NewGuid().ToString("N"));
+            // Leave room under MAX_PATH for both SHA-256 keys in publisher approvals.
+            var run=Path.Combine(bin,"check-"+Guid.NewGuid().ToString("N").Substring(0,16));
             string Folder(string name)=>Directory.CreateDirectory(Path.Combine(run,name)).FullName;
             try
             {
@@ -27,8 +28,9 @@ namespace ModLink
                     return 0;
                 }
                 CoreTests.Run(Folder("core"));
-                PublishRulesTests.Run(Folder("publish-rules"));
+                PublishRulesTests.Run(Folder("pr"));
                 ProfileTests.Run(Folder("profiles"));
+                DistributionTests.Run(Folder("distribution"));
                 SyncTests.Run(Folder("sync"));
                 GitHubTests.Run(Folder("github"));
                 IntegrationTests.Run(Folder("release"));
