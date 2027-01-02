@@ -35,7 +35,7 @@ Each successful export advances the release number. Use the same source profile,
 | --- | --- |
 | Bundled asset | The local release folder or the published GitHub release |
 | Modrinth | An internet connection for missing files, unless an exact copy already exists |
-| CurseForge import | For a new profile, import a ZIP of project and file IDs. For an existing CurseForge profile, [Get through CurseForge](docs/PLAYER.md#get-missing-mods-through-curseforge) reuses exact local files and asks the English Windows launcher to fetch the rest. |
+| CurseForge import | For a new profile, create an empty compatible profile or import a ZIP of project and file IDs. When you install or update an editable CurseForge profile, [ModLink reuses local files and asks the English Windows launcher for missing mods](docs/PLAYER.md#get-missing-mods-through-curseforge). |
 | Manual | The exact original file from its author. ModLink offers the download page when available. |
 
 An entirely local install works when the required files are already present, bundled or supplied manually. Restricted or unmatched mods may need user input, especially for CurseForge packs.
@@ -45,8 +45,8 @@ An entirely local install works when the required files are already present, bun
 1. Open **Play / Update**, enter `owner/repository` or browse to the extracted `pack.json`, then select **Preview invite**. With another profile already selected, use **Add profile → Enter an invite**.
 2. Use an editable existing profile with the same Minecraft version, loader and exact loader version. For a **first install**, create an empty custom profile with the previewed versions. Where available, **Save CurseForge ZIP** offers another option. Verify the publisher and import this reference-only ZIP once in CurseForge. The launcher handles game installation and supported mods. Finish setup in ModLink before playing.
 3. With Minecraft closed, choose the profile, verify its path and select **Check for updates**. Close Modrinth before reading its profile database. Managed profiles are blocked to avoid competing update systems.
-4. Review the publisher fingerprint and file list. **Adopt** means a matching local file will be managed by future releases. If offered, choose **Get through CurseForge** for missing mods. The launcher may briefly take focus while ModLink submits the import. ModLink saves verified downloads locally and removes its temporary profile when safe. **Save missing mods ZIP…** and **Locate files…** remain available if the launcher needs manual help.
-5. Confirm trust and choose **Install and link**. Use **Open launcher** when ready. Default Prism installations can launch a recognized instance directly. Other installations may need you to choose the profile and press Play.
+4. Review the publisher fingerprint and file list. **Adopt** means a matching local file will be managed by future releases. Resolve any conflicts and supply files listed as manual downloads.
+5. Confirm trust and choose **Install and link**. If the review lists automatic CurseForge imports, ModLink handles them as part of the install. The launcher may briefly take focus. ModLink saves verified downloads locally and removes its temporary profile when safe. **Manual options…** is available if the launcher needs help. Use **Open launcher** when ready. Default Prism installations can launch a recognized instance directly. Other installations may need you to choose the profile and press Play.
 6. Next time, select the profile and choose **Check for updates → Apply update**. GitHub invites follow the latest published release. For a local release, browse to the new folder’s `pack.json`. New players can start with the latest release.
 
 ## What changes on the computer

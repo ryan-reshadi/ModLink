@@ -321,6 +321,10 @@ namespace ModLink
 
         public static void Apply(string stateRoot, Profile profile, Release release, SyncPlan approved,
             Action<PackFile, string> fetch, Action<string> log)
+            => Apply(stateRoot, profile, release, approved, fetch, log, null);
+
+        internal static void Apply(string stateRoot, Profile profile, Release release, SyncPlan approved,
+            Action<PackFile, string> fetch, Action<string> log, Action prepare)
         {
             var target = new Target(stateRoot, profile);
             CheckProfile(target, profile);
@@ -330,6 +334,15 @@ namespace ModLink
             var plan = Inspect(target, profile, release, overwriteConflicts);
             Confirm(plan, approved);
             if (plan.Changes == 0) return;
+
+            // Only an approved, current plan may start an external download. Keep
+            // the profile lock, but create no pending transaction while waiting.
+            if (prepare != null)
+            {
+                prepare();
+                CheckProfile(target, profile);
+                CheckClosed(target);
+            }
 
             var journal = new SyncJournal { Transaction = Guid.NewGuid().ToString("N"), Edits = plan.Edits };
             var stage = target.Stage(journal.Transaction);

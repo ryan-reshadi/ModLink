@@ -100,6 +100,15 @@ namespace ModLink
             Reject(() => Preview(Version(1, Item("mods/t.jar", "a"), Item("mods/T.jar", "b"))), "case collisions");
             Reject(() => Preview(Version(1, Item("mods/t.jar", "a", "modrinth"))), "download missing approved link");
             RejectOverwrite(Version(1, Item("mods/t.jar", "a"), Item("mods/new.jar", "a")), "duplicate JAR content");
+            bool prepared=false;
+            Reject(() => Sync.Apply(state, player, v1, Preview(v1), Fetch, null, () =>
+            {
+                prepared=true;
+                Check(Clean(), "external download starts before creating any journal or stage");
+                throw new IOException("incomplete launcher download");
+            }), "failed external download", "incomplete launcher download");
+            Check(prepared && fetches==0 && Clean() && !Sync.Linked(state, player) &&
+                !Directory.EnumerateFileSystemEntries(game).Any(), "incomplete batch cannot start an install");
             Reject(() => Sync.Apply(state, player, v1, Preview(v1), (f, p) => File.WriteAllText(p, "x"), null),
                 "bad download length", "size");
             Reject(() => Sync.Apply(state, player, v1, Preview(v1), (f, p) => File.WriteAllBytes(p, new byte[f.Size]), null),
@@ -145,7 +154,10 @@ namespace ModLink
             Put(game, mod, "local change");
             Check(Preview(v2).Conflicts == 1, "removed mod with local edits is a conflict");
             Check(Preview(v2).Review.Any(i => i.Kind == "Conflict" && i.Path == mod && i.Detail != null), "conflict review item");
-            Reject(() => Sync.Apply(state, player, v2, reviewed, Fetch, null), "stale approval after local edit", "conflict");
+            prepared=false;
+            Reject(() => Sync.Apply(state, player, v2, reviewed, Fetch, null, () => prepared=true),
+                "stale approval after local edit", "conflict");
+            Check(!prepared, "stale approval cannot trigger an external download");
             Put(game, script, "a player's script");
             RejectOverwrite(v2, "a locally edited removal alongside a replaceable script", 2);
             Check(Get(mod) == "local change" && Get(script) == "a player's script", "mixed conflicts preserve both files");

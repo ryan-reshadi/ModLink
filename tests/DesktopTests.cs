@@ -30,7 +30,8 @@ namespace ModLink
             var service=new AppUpdates(ct=>{Interlocked.Increment(ref fetches);return fetch(ct);},
                 _=>swaps++,()=>cleanups++);
             int launcherImports=0;
-            using var d=new Desktop(state,service,(zip,ct)=>{launcherImports++;throw new Exception("Unexpected import");});
+            Action<string> submitImport=_=>throw new Exception("Unexpected import");
+            using var d=new Desktop(state,service,(zip,ct)=>{launcherImports++;submitImport(zip);});
             int checks=0;
             void Check(bool ok,string message) {if(!ok)throw new Exception("Desktop: "+message);checks++;}
             var panel=d.Get<StackPanel>("Page");
@@ -395,7 +396,7 @@ namespace ModLink
             Check(HasButton("Apply update") && Descend(panel).OfType<CheckBox>().First().IsChecked==false,
                 "linked overwrite requires fresh update approval");
 
-            // A temporary CurseForge import supplies missing originals without switching profiles.
+            // A manual-only file still blocks apply when other mods have launcher references.
             var imports=new Manifest{PackId="lantern-game",Name="Lantern Lake",Version=1,Publisher="Creator",
                 Minecraft="1.20.1",Loader="forge",LoaderVersion="47.4.0"};
             imports.Files.Add(new PackFile{Path="mods/candle.jar",Source="manual",Sha256=Files.Key("wax"),Size=3,
@@ -419,9 +420,9 @@ namespace ModLink
             Click("Check for updates");Wait();Render("curseforge-missing");CheckAccessible("missing mods");
             Check(Descend(panel).OfType<TextBlock>().Any(t=>t.Text.Contains("candle.jar  ·  CurseForge import")),
                 "review distinguishes launcher files from standalone manual downloads");
-            Check(HasButton("Get through CurseForge") && HasButton("Save missing mods ZIP…") && HasButton("Use mods folder…") && HasButton("Locate files…") &&
-                !HasButton("Install and link") && Descend(panel).OfType<TextBlock>().Any(t=>t.Text.Contains("1 missing mod through CurseForge")),
-                "a missing CurseForge mod offers one temporary import alongside manual selection");
+            Check(launcherImports==0 && !HasButton("Get through CurseForge") && HasButton("Locate files…") &&
+                !HasButton("Install and link") && Descend(panel).OfType<TextBlock>().Any(t=>t.Text.Contains("1 mod through CurseForge")),
+                "only the standalone manual download needs player input before installation");
             var tempMods=Directory.CreateDirectory(Path.Combine(root,"temporary","mods")).FullName;
             File.WriteAllText(Path.Combine(tempMods,"renamed.jar"),"wax");
             File.WriteAllText(Path.Combine(tempMods,"automatic.jar"),"sun");
@@ -432,24 +433,94 @@ namespace ModLink
             var matches=Desktop.MatchModsFolder(tempMods,imports.Files,CancellationToken.None);
             Check(matches.Count==1 && matches[Files.Key("wax")]==Path.Combine(tempMods,"renamed.jar") &&
                 !Directory.Exists(Path.Combine(importRoot,"mods")),"only exact, active top-level manual JARs are selected without installing");
-            var cache=Directory.CreateDirectory(Path.Combine(root,"Instances","old","mods")).FullName;
-            File.Copy(Path.Combine(importRoot,"minecraftinstance.json"),Path.Combine(root,"Instances","old","minecraftinstance.json"));
-            File.WriteAllText(Path.Combine(cache,"renamed.jar"),"wax");
-            Click("Get through CurseForge");Wait();
-            Check(launcherImports==0 && !HasButton("Get through CurseForge") && HasButton("Locate files…") &&
-                Descend(panel).OfType<TextBlock>().Any(t=>t.Text.Contains("candle.jar  ·  matched original")) &&
-                !Directory.Exists(Path.Combine(importRoot,"mods")),"automatic pickup refreshes missing mods without applying");
-
             var candle=imports.Files.Single(f=>f.Path=="mods/candle.jar");
             Check(CurseForgeCache.Store(state,new List<PackFile>{candle},matches,CancellationToken.None),
                 "store an exact launcher download for a later review");
-            var repeatReview=d.ReviewInvite(importPath,CancellationToken.None);
-            Wait(()=>repeatReview.IsCompleted);
-            repeatReview.GetAwaiter().GetResult();
-            Layout(1030,735);
+            void ReviewLocalImport()
+            {
+                var review=d.ReviewInvite(importPath,CancellationToken.None);
+                Wait(()=>review.IsCompleted);
+                review.GetAwaiter().GetResult();
+                Layout(1030,735);
+            }
+            ReviewLocalImport();
             Check(launcherImports==0 && !HasButton("Get through CurseForge") && HasButton("Locate files…") &&
                 Descend(panel).OfType<TextBlock>().Any(t=>t.Text.Contains("candle.jar  ·  matched original")) &&
                 !Directory.Exists(Path.Combine(importRoot,"mods")),"a new review uses the verified cache without prompting for a launcher import");
+
+            // Exercise the real review and commit path with only the standalone launcher simulated.
+            imports.Files.RemoveAll(f=>f.CurseForge==null);
+            var light=imports.Files.Single(f=>f.Path=="mods/light.jar");
+            light.Source="manual";
+            light.Url="https://www.curseforge.com/minecraft/mc-mods/light/files/43";
+            File.WriteAllBytes(importPath,Signing.Sign(state,imports));
+            var instances=Path.Combine(root,"Instances");
+            var importProfile=Profiles.Inspect(importRoot);
+            string candlePath=Path.Combine(importRoot,candle.Path),lightPath=Path.Combine(importRoot,light.Path);
+            string helper=null;
+            void SimulateDownload(string zip,string contents)
+            {
+                helper=CurseForgeTemporaryTests.CreateImportedProfile(instances,zip,imports.Files);
+                File.WriteAllText(Path.Combine(helper,light.Path),contents);
+            }
+            ReviewLocalImport();Render("curseforge-apply");CheckAccessible("automatic import");CheckPinned("automatic import");
+            Check(launcherImports==0 && HasButton("Install and link") && !HasButton("Get through CurseForge") &&
+                !HasButton("Save missing mods ZIP…") && !HasButton("Locate files…"),"automatic install is available without a separate fetch");
+            Click("Manual options…");Layout(1030,735);
+            Check(launcherImports==0 && HasButton("Save missing mods ZIP…") && HasButton("Use mods folder…") &&
+                HasButton("Locate files…"),"manual fallback remains available without starting CurseForge");
+            ReviewLocalImport();
+            Click("Install and link");Wait();
+            Check(launcherImports==0 && !Sync.Linked(state,importProfile) && !Directory.Exists(Path.Combine(importRoot,"mods")),
+                "no launcher import or install before trusting the publisher");
+            var gameLogs=Directory.CreateDirectory(Path.Combine(importRoot,"logs")).FullName;
+            using(File.Open(Path.Combine(gameLogs,"latest.log"),FileMode.CreateNew,FileAccess.Write,FileShare.None))
+            {
+                Descend(panel).OfType<CheckBox>().First().IsChecked=true;
+                Click("Install and link");Wait();
+                Check(launcherImports==0 && !Sync.Linked(state,importProfile) && !Directory.Exists(Path.Combine(importRoot,"mods")),
+                    "a running game stops the import before submission");
+            }
+            ReviewLocalImport();
+            submitImport=zip=>SimulateDownload(zip,"sun");
+            Descend(panel).OfType<CheckBox>().First().IsChecked=true;
+            Click("Install and link");Wait();Layout(1030,735);
+            Check(launcherImports==1 && helper!=null && !Directory.Exists(helper) && Sync.Linked(state,importProfile) &&
+                File.ReadAllText(candlePath)=="wax" && File.ReadAllText(lightPath)=="sun",
+                "install and link combines the cache with one verified import and cleans up");
+
+            // A later update reuses one sibling JAR. A failed import must leave both old files intact.
+            var sibling=Directory.CreateDirectory(Path.Combine(instances,"old","mods")).FullName;
+            File.Copy(Path.Combine(importRoot,"minecraftinstance.json"),Path.Combine(instances,"old","minecraftinstance.json"));
+            string original=Path.Combine(sibling,"renamed.jar");
+            File.WriteAllText(original,"bee");
+            imports.Version=2;
+            candle.Sha256=Files.Key("bee");candle.CurseForge.File=44;
+            candle.Url="https://www.curseforge.com/minecraft/mc-mods/candle/files/44";
+            light.Sha256=Files.Key("sky");light.CurseForge.File=45;
+            light.Url="https://www.curseforge.com/minecraft/mc-mods/light/files/45";
+            File.WriteAllBytes(importPath,Signing.Sign(state,imports));
+            Click("Check for updates");Wait();Render("curseforge-update");
+            Check(launcherImports==1 && HasButton("Apply update") && !HasButton("Get through CurseForge"),
+                "checking a linked update does not contact the launcher");
+            Click("Apply update");Wait();
+            Check(launcherImports==1 && File.ReadAllText(lightPath)=="sun","apply requires fresh trust before fetching");
+            submitImport=_=>throw new InvalidOperationException("CurseForge unavailable");
+            Descend(panel).OfType<CheckBox>().First().IsChecked=true;
+            Click("Apply update");Wait();Layout(1030,735);
+            Check(launcherImports==2 && File.ReadAllText(candlePath)=="wax" && File.ReadAllText(lightPath)=="sun" &&
+                HasButton("Save missing mods ZIP…") && HasButton("Use mods folder…") && HasButton("Locate files…"),
+                "a failed import leaves the linked profile intact and exposes manual recovery");
+            helper=null;
+            submitImport=zip=>SimulateDownload(zip,"sky");
+            Descend(panel).OfType<CheckBox>().First().IsChecked=true;
+            Click("Apply update");Wait();Layout(1030,735);
+            Check(launcherImports==3 && helper!=null && !Directory.Exists(helper) && File.ReadAllText(original)=="bee" &&
+                File.ReadAllText(candlePath)=="bee" && File.ReadAllText(lightPath)=="sky",
+                "one apply retries the import, reuses the sibling copy and installs both files");
+            Click("Check for updates");Wait();Layout(1030,735);
+            Check(launcherImports==3 && Descend(panel).OfType<TextBlock>().Any(t=>t.Text=="All files match"),
+                "the completed update is recorded and the next check needs no import");
 
             // A long list shows the inner scrollbar; headers must line up with the narrowed rows.
             string many=Directory.CreateDirectory(Path.Combine(root,"many")).FullName;

@@ -156,7 +156,7 @@ namespace ModLink
                     supportsImport && file.CurseForge!=null ? "CurseForge import" : item.Detail;
                 return new ReviewItem { Kind=item.Kind,Path=item.Path,Detail=detail };
             }
-            void ShowPlan(SyncPlan plan)
+            void ShowPlan(SyncPlan plan,bool showManual=false)
             {
                 Begin("Player",m.Name,"Release "+m.Version+"  ·  "+m.Publisher+"   →   "+p.Name+" ("+p.Launcher+")");
                 if(!Blank(m.Notes))Add(Text(m.Notes,14,White));
@@ -174,38 +174,30 @@ namespace ModLink
                 var rows=plan.Review.OrderBy(i=>i.Kind=="Conflict"?0:i.Kind=="Overwrite"?1:2);
                 Add(ReviewList(rows.Select(DisplaySource),155,"Changes for this profile"));
                 var missing=plan.Downloads.Where(f=>f.Source=="manual"&&!supplied.ContainsKey(f.Sha256)).ToList();
+                // Sync's plan intentionally omits launcher IDs. Only the signed
+                // manifest can make a missing original eligible for automatic pickup.
+                var launcherFiles=supportsImport?CurseForgeImport.Missing(m,missing).ToList():new List<PackFile>();
+                int importable=launcherFiles.Count;
+                bool automatic=importable>0 && CurseForgeHandoff.Supported(p);
+                var eligible=new HashSet<string>(launcherFiles.Select(f=>f.Path));
+                var required=automatic ? missing.Where(f=>!eligible.Contains(f.Path)).ToList() : missing;
                 if(missing.Count>0 && plan.Conflicts==0)
                 {
-                    void Supply(Dictionary<string,string> matches,bool automatic=false)
+                    void Supply(Dictionary<string,string> matches)
                     {
                         foreach(var pair in matches)supplied[pair.Key]=pair.Value;
-                        ShowPlan(plan);
-                        string next=automatic?" verified. Review the changes to continue.":" selected. Keep the originals available until installation finishes.";
-                        Status(matches.Count==0?"No matching files found. Use the exact original from each author.":Format.Count(matches.Count,"matching file")+next,matches.Count==0);
+                        ShowPlan(plan,showManual);
+                        Status(matches.Count==0?"No matching files found. Use the exact original from each author.":Format.Count(matches.Count,"matching file")+" selected. Keep the originals available until installation finishes.",matches.Count==0);
                     }
-                    int importable=CurseForgeImport.CountMissing(m,missing);
-                    if(importable>0)
+                    if(automatic)
                     {
-                        bool handoff=CurseForgeHandoff.Supported(p);
-                        if(handoff)
-                        {
-                            Add(Box(Text("Get "+Format.Count(importable,"missing mod")+" through CurseForge",16,White,true),
-                                Text("ModLink checks your other CurseForge profiles and downloads first. It saves verified downloads locally and removes the temporary profile when safe.",13),
-                                Text("Continue only if you trust this publisher. The English CurseForge Windows app and file picker may briefly take focus. Let ModLink handle the picker. Review any launcher prompts yourself.",13),
-                                Row(AsyncBtn("Get through CurseForge","Checking your CurseForge mods…",async ct=>{
-                                    var selected=Recheck(p);
-                                    string kept=null;
-                                    var found=await CurseForgeHandoff.FetchAsync(state,selected,m,missing,
-                                        message=>Status(message),ct,importMissing,retained:name=>kept=name);
-                                    ct.ThrowIfCancellationRequested();
-                                    Supply(found,automatic:true);
-                                    if(kept!=null)
-                                        Status("Files matched. Kept "+kept+" because cleanup could not be verified. Leave it until installation finishes.",true);
-                                    if(found.Count<importable)
-                                        Status("Matched "+found.Count+" of "+importable+". Check CurseForge for pending downloads or prompts, then retry or choose Use mods folder.",true);
-                                },true))));
-                        }
-                        Add(Box(Text(handoff?"Import manually instead":"Get "+Format.Count(importable,"missing mod")+" through CurseForge",16,White,true),
+                        Add(Text("ModLink will get "+Format.Count(importable,"mod")+" through CurseForge automatically",16,White,true));
+                        Add(Text("ModLink checks your other profiles and downloads first, then handles the import and removes its temporary profile when safe. The English CurseForge app on Windows may briefly take focus. Leave the file picker to ModLink and review any launcher prompts yourself.",13));
+                        if(!showManual)Add(Row(Btn("Manual options…",()=>ShowPlan(plan,true))));
+                    }
+                    if(importable>0 && (!automatic || showManual))
+                    {
+                        Add(Box(Text(automatic?"Import manually instead":"Get "+Format.Count(importable,"missing mod")+" through CurseForge",16,White,true),
                             Text("Save the ZIP and import it as a temporary profile in CurseForge. When downloads finish, select that profile’s mods folder below. ModLink uses only exact matches. Keep the folder until your original profile finishes updating.",13),
                             Row(Btn("Save missing mods ZIP…",()=>{
                                 var save=new SaveFileDialog{Title="Save missing mod references",Filter="CurseForge import (*.zip)|*.zip",
@@ -219,20 +211,24 @@ namespace ModLink
                                 Supply(await Task.Run(()=>MatchModsFolder(folder,missing,ct),ct));
                             }))));
                     }
-                    var select=Lines(missing.Select(f=>f.Path),87,"Original files to supply");select.SelectedIndex=0;
-                    Add(Box(Text((importable==missing.Count?"Or supply ":"Supply ")+Format.Count(missing.Count,"original file"),16,Gold,true),
-                        Text("Choose a file to visit its official page, or locate one or more downloads. Only exact file matches will be used.",13),
-                        select,Row(Btn("Open selected page",()=>{
-                            if(select.SelectedIndex<0)return;
-                            string url=missing[select.SelectedIndex].Url;
-                            if(Blank(url)||!Policy.ValidUrl("manual",url))throw new InvalidOperationException("No link supplied. Obtain the exact file from its author.");
-                            OpenUrl(url);
-                        }),AsyncBtn("Locate files…","Checking supplied files…",async ct=>{
-                            var picker=new OpenFileDialog{Multiselect=true,Title="Select downloaded originals"};
-                            if(picker.ShowDialog(Window)!=true)return;
-                            var paths=picker.FileNames;
-                            Supply(await Task.Run(()=>PlayerFiles.Match(paths,missing,ct),ct));
-                        }))));
+                    var listed=showManual?missing:required;
+                    if(listed.Count>0)
+                    {
+                        var select=Lines(listed.Select(f=>f.Path),87,"Original files to supply");select.SelectedIndex=0;
+                        Add(Box(Text((importable==missing.Count?"Or supply ":"Supply ")+Format.Count(listed.Count,"original file"),16,Gold,true),
+                            Text("Choose a file to visit its official page, or locate one or more downloads. Only exact file matches will be used.",13),
+                            select,Row(Btn("Open selected page",()=>{
+                                if(select.SelectedIndex<0)return;
+                                string url=listed[select.SelectedIndex].Url;
+                                if(Blank(url)||!Policy.ValidUrl("manual",url))throw new InvalidOperationException("No link supplied. Obtain the exact file from its author.");
+                                OpenUrl(url);
+                            }),AsyncBtn("Locate files…","Checking supplied files…",async ct=>{
+                                var picker=new OpenFileDialog{Multiselect=true,Title="Select downloaded originals"};
+                                if(picker.ShowDialog(Window)!=true)return;
+                                var paths=picker.FileNames;
+                                Supply(await Task.Run(()=>PlayerFiles.Match(paths,missing,ct),ct));
+                            }))));
+                    }
                 }
                 Add(Text("Publisher key  ·  "+release.Fingerprint,12));
                 var actions=Row(Btn("Back",()=>Player()));
@@ -247,27 +243,54 @@ namespace ModLink
                     },true));
                 if(replacing)actions.Children.Insert(0,Btn("Cancel overwrites",()=>ShowPlan(initial)));
                 if(plan.Conflicts==0 && plan.Changes==0) actions.Children.Insert(0,Btn("Open launcher",()=>Launch(p),true));
-                if(plan.Conflicts==0 && plan.Changes>0 && missing.Count==0)
+                if(plan.Conflicts==0 && plan.Changes>0 && required.Count==0)
                 {
                     var trustCopy=replacing?
                         "Minecraft is closed. I trust this publisher and approve the listed changes, including permission to overwrite "+originals+" and manage adopted files.":
                         "Minecraft is closed. I trust this publisher’s mods and scripts and approve the listed changes, including future management of adopted files.";
+                    if(automatic)trustCopy+=" I allow ModLink to get missing mods through CurseForge.";
                     var trust=Add(new CheckBox{Content=new TextBlock{Text=trustCopy,TextWrapping=TextWrapping.Wrap}});
                     AutomationProperties.SetName(trust,trustCopy);
                     var openAfter=Add(new CheckBox{Content="Open my launcher after the update"});
                     var apply=AsyncBtn(Sync.Linked(state,p)?"Apply update":"Install and link","Preparing update…",async ct=>{
                         if(trust.IsChecked!=true)throw new InvalidOperationException("Review the changes and confirm trust before continuing.");
                         var checkedProfile=Recheck(p);
-                        await Task.Run(()=>Sync.Apply(state,checkedProfile,release,plan,(file,dest)=>{
+                        string kept=null;
+                        bool fetching=false;
+                        void Prepare()
+                        {
+                            fetching=true;
+                            Status("Checking your CurseForge mods…");
+                            var found=CurseForgeHandoff.FetchAsync(state,checkedProfile,m,launcherFiles,
+                                message=>Status(message),ct,importMissing,retained:name=>kept=name).GetAwaiter().GetResult();
+                            ct.ThrowIfCancellationRequested();
+                            foreach(var hit in found)supplied[hit.Key]=hit.Value;
+                            if(launcherFiles.Any(f=>!found.ContainsKey(f.Sha256)))
+                                throw new InvalidOperationException("Matched "+found.Count+" of "+importable+" mods. Check CurseForge for downloads or prompts, then retry or use the manual options.");
+                            fetching=false;
+                            Recheck(p);
+                        }
+                        void Fetch(PackFile file,string dest)
+                        {
                             ct.ThrowIfCancellationRequested();
                             if(file.Source=="manual") PlayerFiles.Supply(supplied[file.Sha256],file,dest);
                             else if(local && file.Source=="asset")PlayerFiles.Local(Path.GetDirectoryName(source),file,dest);
                             else git.DownloadAsync(local?"":source,m.Version,file,dest,ct).GetAwaiter().GetResult();
                             ct.ThrowIfCancellationRequested();
-                        },s=>Status(s)),ct);
+                        }
+                        try
+                        {
+                            await Task.Run(()=>Sync.Apply(state,checkedProfile,release,plan,Fetch,s=>Status(s),automatic?Prepare:null),ct);
+                        }
+                        catch(Exception e) when(fetching && !(e is OperationCanceledException))
+                        {
+                            ShowPlan(plan,showManual:true);
+                            throw;
+                        }
                         current.Invite=source;pendingInvite=null;Save();Player(backupDirectory:plan.BackupDirectory);
                         Status("Installed "+m.Name+" · release "+m.Version+(replacing?". Backed up "+originals+".":". Personal settings were preserved."));
                         if(openAfter.IsChecked==true)Launch(p);
+                        if(kept!=null)Status("Installed release "+m.Version+". ModLink kept "+kept+" because it could not verify safe cleanup. Review it in CurseForge.",true);
                     },true);
                     actions.Children.Insert(0,apply);
                 }

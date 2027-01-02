@@ -33,7 +33,7 @@ Use this path when your launcher profile exists with the right Minecraft version
 2. Paste the creator's invite, or choose **Browse…** to open `pack.json` in a release folder. The example invite is a placeholder.
 3. Choose **Check for updates**. Verify the publisher and fingerprint. If your versions differ, switch to a compatible profile or use **Add profile → Enter an invite** to preview the requirements.
 4. Review additions, updates, removals, repairs, adoptions and conflicts. **Adopt** means a matching local file will join the managed set. Extra local files stay where they are and can still affect the pack. If ModLink asks for [missing originals](#restricted-or-manual-mods), supply them before continuing.
-5. Read the trust confirmation. Tick **Minecraft is closed. I trust this publisher’s mods and scripts and approve the listed changes, including future management of adopted files.** Then choose **Install and link**. On later releases the button says **Apply update**. Tick **Open my launcher after the update** if you want ModLink to open it.
+5. If you trust the publisher, close Minecraft, tick the confirmation and choose **Install and link**. On later releases the button says **Apply update**. Both actions automatically fetch eligible CurseForge mods when the review says so. Tick **Open my launcher after the update** if you want ModLink to open it afterward.
 
 ![Review changes and confirm trust](images/install.png)
 
@@ -63,18 +63,18 @@ ModLink reuses exact copies already in your profile and gets bundled files and M
 
 ### Get missing mods through CurseForge
 
-For an existing editable CurseForge profile under `Instances`, ModLink checks its local cache during review. If a download is still missing and you trust the publisher, use **Get through CurseForge**. This requires the standalone English CurseForge app on Windows, set to Minecraft. Close any open dialogs first. You can leave CurseForge minimized.
+For an editable CurseForge profile under `Instances`, **Check for updates** verifies the local ModLink cache and shows which mods ModLink can get automatically. Checking alone never starts a launcher import. New downloads require the standalone English CurseForge app on Windows, set to Minecraft. Close any open dialogs first. You can leave CurseForge minimized.
 
-1. Click **Get through CurseForge** once. ModLink checks the other profiles in that same library and the launcher's Minecraft Downloads folder for exact copies. It checks only top-level JARs by size and SHA-256.
+1. Review and approve the changes, then choose **Apply update** or **Install and link**. ModLink checks the other profiles in that same library and the launcher's Minecraft Downloads folder for exact copies. It checks only top-level JARs by size and SHA-256.
 2. If any are missing, ModLink uses the launcher’s Windows accessibility controls to import a temporary profile named `ModLink-…`. The launcher and file picker may briefly take focus. Let ModLink handle the picker. If ModLink opened or restored CurseForge, it tries to minimize it after submission. Downloads continue in the background. Respond to any launcher warnings yourself.
 3. ModLink saves the new JARs in `%LOCALAPPDATA%\ModLink\curseforge-files` and verifies each copy against the signed release. It removes only the new, untouched temporary profile after verifying all the requested downloads. It never removes a previous profile or a manual import.
-4. Review the changes and choose **Install and link** or **Apply update**. Keep any other profiles that supplied files available until installation finishes. Play from your original profile. Future reviews reuse matching cached versions without opening CurseForge. To reclaim disk space, you can clear the cache folder with ModLink closed.
+4. ModLink continues installation automatically. Keep any other profiles that supplied files available until installation finishes. Play from your original profile. Future reviews reuse matching cached versions without opening CurseForge. To reclaim disk space, you can clear the cache folder with ModLink closed.
 
 **Cancel** stops ModLink waiting. An import already submitted to CurseForge can continue. ModLink waits up to five minutes. If downloads take longer, let them finish and retry to reuse the files. After a cancellation, timeout, edit or failed verification, the temporary profile may remain. Check it for anything you want to keep before removing it in CurseForge after installation. If launcher controls change, your app is in another language, or you use a different launcher, use the manual option below.
 
 ### Import manually
 
-If **Save missing mods ZIP…** appears, you can get several missing files in one launcher import while keeping your current profile.
+Choose **Manual options…** to supply the mods yourself. If automatic pickup fails, ModLink leaves your game files unchanged and shows these options. You can also fix the launcher issue, approve the review again and retry the same install or update.
 
 1. Leave the original profile selected in ModLink. Choose **Save missing mods ZIP…**. This ZIP lists only the missing manual mods with exact CurseForge IDs.
 2. Import the ZIP into CurseForge as a temporary profile. Its name ends in `-missing-mods`. Wait for the downloads to finish. You can leave the temporary profile unplayed.
@@ -85,7 +85,7 @@ If **Save missing mods ZIP…** appears, you can get several missing files in on
 
 - Select a file in the list. If the author has a download page, choose **Open selected page** and download the exact version from its author. Some files have no page.
 - Choose **Locate files…** and select one or more downloaded originals. If nothing matches, check the requested version and try again. Keep the originals in place until the update finishes.
-- Supply every listed original. The install button appears only when no required file is missing and no conflict remains.
+- The install button appears once you resolve conflicts and supply all originals that ModLink cannot fetch automatically.
 
 ## Keep it updated
 
