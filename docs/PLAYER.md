@@ -9,7 +9,7 @@ ModLink updates one Minecraft Java profile that you choose. Your launcher keeps 
 
 If you already have a ModLink shortcut to a different copy, setup keeps it and names the new shortcut **ModLink (installed)**.
 
-For a portable copy, download the [portable ZIP](https://github.com/ryan-reshadi/ModLink/releases/download/v0.3.4/ModLink-portable.zip), choose **Extract All** and open `ModLink.exe` in a writable local folder. You can switch to setup later under the same Windows account. After checking your profile links in the installed app, you can delete the old portable copy.
+For a portable copy, download the [portable ZIP](https://github.com/ryan-reshadi/ModLink/releases/download/v0.3.5/ModLink-portable.zip), choose **Extract All** and open `ModLink.exe` in a writable local folder. You can switch to setup later under the same Windows account. After checking your profile links in the installed app, you can delete the old portable copy.
 
 To uninstall, find **ModLink** under **Windows Settings → Apps** and choose **Uninstall**. Your Minecraft profiles and ModLink data in `%LOCALAPPDATA%\ModLink` stay on the computer.
 
@@ -62,6 +62,16 @@ Use this path when you do not have a compatible profile yet. The launcher still 
 ModLink reuses exact copies already in your profile and gets bundled files and Modrinth downloads during installation. Some bundled mods include a license under `config/modlink/licenses/`. After you resolve any conflicts, ModLink lists any originals you still need to supply.
 
 ### Get missing mods through CurseForge
+
+For an existing editable CurseForge profile under `Instances`, use **Get through CurseForge** after you trust the publisher. Open **Minecraft → My Library** in the standalone English CurseForge app on Windows. Close any open dialogs first.
+
+1. Click **Get through CurseForge** once. ModLink checks the other profiles in that same library and the launcher's Minecraft Downloads folder for exact copies. It checks only top-level JARs by size and SHA-256.
+2. If any are missing, ModLink uses the launcher’s Windows accessibility controls to import a temporary profile named `ModLink-…`. Leave the file picker alone. Respond to any launcher warnings yourself. You don’t need to save a ZIP or select a folder.
+3. Wait for ModLink to verify the downloads. Review the changes, then choose **Install and link** or **Apply update**. Keep the temporary profile until that finishes. You can then remove it in CurseForge. Continue playing from your original profile.
+
+**Cancel** stops ModLink waiting. An import already submitted to CurseForge can continue. ModLink waits up to five minutes. If downloads take longer, let them finish and retry to reuse the files. If launcher controls change, your app is in another language, or you use a different launcher, use the manual option below.
+
+### Import manually
 
 If **Save missing mods ZIP…** appears, you can get several missing files in one launcher import while keeping your current profile.
 

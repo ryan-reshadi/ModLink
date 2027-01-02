@@ -31,6 +31,7 @@ $compiler = Join-Path $sdk.FullName 'Roslyn\bincore\csc.dll'
 $fx = 'C:\Program Files (x86)\Reference Assemblies\Microsoft\Framework\.NETFramework\v4.8'
 if (!(Test-Path -LiteralPath $fx)) { throw 'Install the .NET Framework 4.8 targeting pack.' }
 $libs = 'mscorlib','System','System.Core','System.Security','System.Data','System.Xml','System.Xml.Linq','System.Runtime.Serialization','System.Web.Extensions','System.Net.Http','System.IO.Compression','System.IO.Compression.FileSystem','System.Windows.Forms','System.Drawing','WindowsBase','PresentationCore','PresentationFramework','System.Xaml','System.Configuration','System.Management','Microsoft.CSharp'
+$libs += 'UIAutomationClient','UIAutomationTypes'
 $refs = $libs | ForEach-Object { '/reference:' + (Join-Path $fx "$_.dll") }
 $env:DOTNET_CLI_HOME = $out
 $env:DOTNET_NOLOGO = '1'

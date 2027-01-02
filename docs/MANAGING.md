@@ -72,7 +72,7 @@ The rules identify whole blocks of script lines by their contents, so editing ot
 
 ## First install for friends
 
-**Already have the pack?** Add your existing editable game folder in **Play / Update**. Browse to the extracted `pack.json` or paste the public invite, then click **Check for updates**. Check the paths and fingerprint. Approving **Adopt** lets future releases replace or remove that exact file. For missing originals, use [the temporary ZIP or individual downloads](PLAYER.md#restricted-or-manual-mods). Extra personal mods remain and may conflict with a different version of the same mod.
+**Already have the pack?** Add your existing editable game folder in **Play / Update**. Browse to the extracted `pack.json` or paste the public invite, then click **Check for updates**. Check the paths and fingerprint. Approving **Adopt** lets future releases replace or remove that exact file. For missing originals, use [Get through CurseForge or the manual options](PLAYER.md#restricted-or-manual-mods). Extra personal mods remain and may conflict with a different version of the same mod.
 
 **Starting fresh with CurseForge?** Preview the invite first. With another profile selected, use **Add profile → Enter an invite**. Where available, choose **Save CurseForge ZIP**. This optional ZIP lists verified project and file IDs. Import it once in CurseForge to create a new profile. Before pressing Play, select that profile in ModLink, check the same invite and complete **Install and link**. The ZIP omits configs and scripts. ModLink supplies those and verifies the installed JARs. See [CurseForge’s import instructions](https://support.curseforge.com/support/solutions/articles/9000197912).
 

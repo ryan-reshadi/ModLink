@@ -185,7 +185,23 @@ namespace ModLink
                     int importable=CurseForgeImport.CountMissing(m,missing);
                     if(importable>0)
                     {
-                        Add(Box(Text("Get "+Format.Count(importable,"missing mod")+" through CurseForge",16,White,true),
+                        bool handoff=CurseForgeHandoff.Supported(p);
+                        if(handoff)
+                        {
+                            Add(Box(Text("Get "+Format.Count(importable,"missing mod")+" through CurseForge",16,White,true),
+                                Text("ModLink reuses exact copies from your other CurseForge profiles and downloads. It imports the rest into a temporary ModLink profile. Keep it until this update finishes.",13),
+                                Text("Only continue if you trust this publisher. Use the English CurseForge Windows app on Minecraft. Let ModLink handle the file picker and review any launcher prompts yourself.",13),
+                                Row(AsyncBtn("Get through CurseForge","Checking your CurseForge mods…",async ct=>{
+                                    var selected=Recheck(p);
+                                    var found=await CurseForgeHandoff.FetchAsync(state,selected,m,missing,
+                                        message=>Status(message),ct,importMissing);
+                                    ct.ThrowIfCancellationRequested();
+                                    Supply(found);
+                                    if(found.Count<importable)
+                                        Status("Matched "+found.Count+" of "+importable+". Check CurseForge for pending downloads or prompts, then retry or choose Use mods folder.",true);
+                                },true))));
+                        }
+                        Add(Box(Text(handoff?"Import manually instead":"Get "+Format.Count(importable,"missing mod")+" through CurseForge",16,White,true),
                             Text("Save the ZIP and import it as a temporary profile in CurseForge. When downloads finish, select that profile’s mods folder below. ModLink uses only exact matches. Keep the folder until your original profile finishes updating.",13),
                             Row(Btn("Save missing mods ZIP…",()=>{
                                 var save=new SaveFileDialog{Title="Save missing mod references",Filter="CurseForge import (*.zip)|*.zip",

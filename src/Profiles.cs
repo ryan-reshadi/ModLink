@@ -535,8 +535,16 @@ namespace ModLink
                 default: return false;
             }
 
+            string file=InstalledApplication(relative);
+            if(file==null)return false;
+            using (var process = Process.Start(new ProcessStartInfo(file, LaunchArguments(detected, Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData)))
+                { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(file) }))
+                return process != null;
+        }
+
+        internal static string InstalledApplication(string relative)
+        {
             string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            string roaming = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
             foreach (string baseDir in new[] { Path.Combine(local, "Programs"), local,
                 Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
                 Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86) })
@@ -545,11 +553,9 @@ namespace ModLink
                 string file = Path.Combine(baseDir, relative);
                 if (!File.Exists(file)) continue;
                 Policy.RejectLinks(file);
-                using (var process = Process.Start(new ProcessStartInfo(file, LaunchArguments(detected, roaming))
-                    { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(file) }))
-                    return process != null;
+                return file;
             }
-            return false;
+            return null;
         }
     }
 }

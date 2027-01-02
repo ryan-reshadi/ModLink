@@ -127,11 +127,13 @@ namespace ModLink
         GitHub git;
         string section="Player";
         CancellationTokenSource running;
+        readonly Action<string,CancellationToken> importMissing;
         internal Desktop(string stateRoot) : this(stateRoot,AppUpdates.Official(Registration("updateKey"))) {}
 
-        internal Desktop(string stateRoot,AppUpdates appUpdates)
+        internal Desktop(string stateRoot,AppUpdates appUpdates,Action<string,CancellationToken> importMissing=null)
         {
             updates=appUpdates;
+            this.importMissing=importMissing ?? CurseForgeWindow.Submit;
             state=Path.GetFullPath(stateRoot);
             Policy.RejectLinks(state);
             preferences=Path.Combine(state,"preferences.json");

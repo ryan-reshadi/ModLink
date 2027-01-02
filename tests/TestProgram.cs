@@ -31,6 +31,8 @@ namespace ModLink
                 PublishRulesTests.Run(Folder("pr"));
                 ProfileTests.Run(Folder("profiles"));
                 DistributionTests.Run(Folder("distribution"));
+                CurseForgeRecoveryTests.Run(Folder("recovery"));
+                CurseForgeHandoffTests.Run(Folder("handoff"));
                 SyncTests.Run(Folder("sync"));
                 GitHubTests.Run(Folder("github"));
                 IntegrationTests.Run(Folder("release"));

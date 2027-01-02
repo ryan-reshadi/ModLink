@@ -29,7 +29,8 @@ namespace ModLink
             Func<CancellationToken,Task<AppUpdate>> fetch=ct=>pending.Task;
             var service=new AppUpdates(ct=>{Interlocked.Increment(ref fetches);return fetch(ct);},
                 _=>swaps++,()=>cleanups++);
-            using var d=new Desktop(state,service);
+            int launcherImports=0;
+            using var d=new Desktop(state,service,(zip,ct)=>{launcherImports++;throw new Exception("Unexpected import");});
             int checks=0;
             void Check(bool ok,string message) {if(!ok)throw new Exception("Desktop: "+message);checks++;}
             var panel=d.Get<StackPanel>("Page");
@@ -403,7 +404,7 @@ namespace ModLink
                 Url="https://cdn.modrinth.com/data/light/versions/v/light.jar",CurseForge=new CurseReference{Project=2,File=43}});
             imports.Files.Add(new PackFile{Path="mods/lamp.jar",Source="asset",Sha256=Files.Key("led"),Size=3});
             imports.Files.Add(new PackFile{Path="mods/fire.jar",Source="manual",Sha256=Files.Key("hot"),Size=3});
-            var importRoot=Directory.CreateDirectory(Path.Combine(root,"import-target")).FullName;
+            var importRoot=Directory.CreateDirectory(Path.Combine(root,"Instances","import-target")).FullName;
             File.Copy(Path.Combine(game,"minecraftinstance.json"),Path.Combine(importRoot,"minecraftinstance.json"));
             var importPath=Path.Combine(root,"missing-mods.json");
             File.WriteAllBytes(importPath,Signing.Sign(state,imports));
@@ -418,7 +419,7 @@ namespace ModLink
             Click("Check for updates");Wait();Render("curseforge-missing");CheckAccessible("missing mods");
             Check(Descend(panel).OfType<TextBlock>().Any(t=>t.Text.Contains("candle.jar  ·  CurseForge import")),
                 "review distinguishes launcher files from standalone manual downloads");
-            Check(HasButton("Save missing mods ZIP…") && HasButton("Use mods folder…") && HasButton("Locate files…") &&
+            Check(HasButton("Get through CurseForge") && HasButton("Save missing mods ZIP…") && HasButton("Use mods folder…") && HasButton("Locate files…") &&
                 !HasButton("Install and link") && Descend(panel).OfType<TextBlock>().Any(t=>t.Text.Contains("1 missing mod through CurseForge")),
                 "a missing CurseForge mod offers one temporary import alongside manual selection");
             var tempMods=Directory.CreateDirectory(Path.Combine(root,"temporary","mods")).FullName;
@@ -431,6 +432,13 @@ namespace ModLink
             var matches=Desktop.MatchModsFolder(tempMods,imports.Files,CancellationToken.None);
             Check(matches.Count==1 && matches[Files.Key("wax")]==Path.Combine(tempMods,"renamed.jar") &&
                 !Directory.Exists(Path.Combine(importRoot,"mods")),"only exact, active top-level manual JARs are selected without installing");
+            var cache=Directory.CreateDirectory(Path.Combine(root,"Instances","old","mods")).FullName;
+            File.Copy(Path.Combine(importRoot,"minecraftinstance.json"),Path.Combine(root,"Instances","old","minecraftinstance.json"));
+            File.WriteAllText(Path.Combine(cache,"renamed.jar"),"wax");
+            Click("Get through CurseForge");Wait();
+            Check(launcherImports==0 && !HasButton("Get through CurseForge") && HasButton("Locate files…") &&
+                Descend(panel).OfType<TextBlock>().Any(t=>t.Text.Contains("candle.jar  ·  matched original")) &&
+                !Directory.Exists(Path.Combine(importRoot,"mods")),"automatic pickup refreshes missing mods without applying");
 
             // A long list shows the inner scrollbar; headers must line up with the narrowed rows.
             string many=Directory.CreateDirectory(Path.Combine(root,"many")).FullName;

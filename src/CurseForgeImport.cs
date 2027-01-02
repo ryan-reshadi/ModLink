@@ -23,7 +23,7 @@ namespace ModLink
 
         // SyncPlan.Downloads may omit the import references. Always take IDs
         // from the verified release, matching only unsupplied manual entries.
-        static IEnumerable<PackFile> Missing(Manifest m,IEnumerable<PackFile> missing)
+        internal static IEnumerable<PackFile> Missing(Manifest m,IEnumerable<PackFile> missing)
         {
             var needed=new HashSet<(string,string)>(missing.Where(f=>f.Source=="manual")
                 .Select(f=>(f.Path,f.Sha256)));
@@ -38,7 +38,7 @@ namespace ModLink
         public static byte[] CreateMissing(Manifest m,IEnumerable<PackFile> missing) =>
             Build(m,missing??throw new ArgumentNullException(nameof(missing)));
 
-        static byte[] Build(Manifest m,IEnumerable<PackFile> missing)
+        internal static byte[] Build(Manifest m,IEnumerable<PackFile> missing,string temporaryName=null)
         {
             Policy.Validate(m);
             if(Count(m)==0) throw new InvalidDataException("This pack has no compatible CurseForge import references.");
@@ -50,7 +50,7 @@ namespace ModLink
             var spec=new {
                 minecraft=new { version=m.Minecraft, modLoaders=new[]{new { id=m.Loader+"-"+m.LoaderVersion,primary=true }} },
                 manifestType="minecraftModpack",manifestVersion=1,
-                name=missing==null ? m.PackId : m.PackId+"-missing-mods",version=m.Version.ToString(System.Globalization.CultureInfo.InvariantCulture),author=m.Publisher,
+                name=temporaryName ?? (missing==null ? m.PackId : m.PackId+"-missing-mods"),version=m.Version.ToString(System.Globalization.CultureInfo.InvariantCulture),author=m.Publisher,
                 files=refs.Select(r=>new { projectID=r.Project,fileID=r.File,required=true }).ToArray(),
                 overrides="overrides"
             };

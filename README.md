@@ -2,7 +2,7 @@
 
 **Windows preview 0.3** · Publish a Minecraft Java pack from an existing profile, then install or update it in a friend’s preferred launcher.
 
-**[Download ModLink for Windows](https://github.com/ryan-reshadi/ModLink/releases/latest/download/ModLink-Setup.exe)** · [Portable ZIP](https://github.com/ryan-reshadi/ModLink/releases/download/v0.3.4/ModLink-portable.zip) · [Release notes and checksums](https://github.com/ryan-reshadi/ModLink/releases/latest)
+**[Download ModLink for Windows](https://github.com/ryan-reshadi/ModLink/releases/latest/download/ModLink-Setup.exe)** · [Portable ZIP](https://github.com/ryan-reshadi/ModLink/releases/download/v0.3.5/ModLink-portable.zip) · [Release notes and checksums](https://github.com/ryan-reshadi/ModLink/releases/latest)
 
 Players start with the [player guide](docs/PLAYER.md). The [pack management guide](docs/MANAGING.md) covers creator and player workflows in more detail. The [build plan](PLAN.md) covers release criteria. The [GitHub setup guide](docs/GITHUB.md) explains how one app registration can serve multiple publishers.
 
@@ -35,7 +35,7 @@ Each successful export advances the release number. Use the same source profile,
 | --- | --- |
 | Bundled asset | The local release folder or the published GitHub release |
 | Modrinth | An internet connection for missing files, unless an exact copy already exists |
-| CurseForge import | Import a ZIP of exact project and file IDs in CurseForge. For an existing profile, you can [fetch just the missing originals](docs/PLAYER.md#restricted-or-manual-mods) in a temporary profile. |
+| CurseForge import | For a new profile, import a ZIP of project and file IDs. For an existing CurseForge profile, [Get through CurseForge](docs/PLAYER.md#get-missing-mods-through-curseforge) reuses exact local files and asks the English Windows launcher to fetch the rest. |
 | Manual | The exact original file from its author. ModLink offers the download page when available. |
 
 An entirely local install works when the required files are already present, bundled or supplied manually. Restricted or unmatched mods may need user input, especially for CurseForge packs.
@@ -45,7 +45,7 @@ An entirely local install works when the required files are already present, bun
 1. Open **Play / Update**, enter `owner/repository` or browse to the extracted `pack.json`, then select **Preview invite**. With another profile already selected, use **Add profile → Enter an invite**.
 2. Use an editable existing profile with the same Minecraft version, loader and exact loader version. For a **first install**, create an empty custom profile with the previewed versions. Where available, **Save CurseForge ZIP** offers another option. Verify the publisher and import this reference-only ZIP once in CurseForge. The launcher handles game installation and supported mods. Finish setup in ModLink before playing.
 3. With Minecraft closed, choose the profile, verify its path and select **Check for updates**. Close Modrinth before reading its profile database. Managed profiles are blocked to avoid competing update systems.
-4. Review the publisher fingerprint and file list. **Adopt** means a matching local file will be managed by future releases. If offered, use **Save missing mods ZIP…** and **Use mods folder…** to get several files through CurseForge. Use **Locate files…** for remaining downloads. ModLink verifies the exact contents.
+4. Review the publisher fingerprint and file list. **Adopt** means a matching local file will be managed by future releases. If offered, choose **Get through CurseForge** for missing mods. Keep the temporary profile until installation finishes. **Save missing mods ZIP…** and **Locate files…** remain available if the launcher needs manual help.
 5. Confirm trust and choose **Install and link**. Use **Open launcher** when ready. Default Prism installations can launch a recognized instance directly. Other installations may need you to choose the profile and press Play.
 6. Next time, select the profile and choose **Check for updates → Apply update**. GitHub invites follow the latest published release. For a local release, browse to the new folder’s `pack.json`. New players can start with the latest release.
 
@@ -76,7 +76,7 @@ The script builds `out\ModLink-Setup.exe`, `out\ModLink.exe`, `out\ModLink-porta
 
 With both `-Test` and `-Package`, the build also runs a silent install, repair and uninstall with temporary shortcut folders and a disposable Windows registry entry. The regular installer always targets the current Windows account.
 
-The nine suites cover policy and signing, launcher metadata and Modrinth matching, transactional pack updates, simulated GitHub HTTP, cross-launcher releases, grouped assets, the app update feed, executable replacement and desktop interaction. They use temporary fixtures under `out`, with no real Minecraft instance, personal account or public upload. The desktop tests also load the built executable’s WPF window without displaying it. An opt-in [offline rehearsal](docs/MANAGING.md#testing-a-profile-locally) exercises a real source profile in an isolated copy.
+The suites cover policy and signing, launcher metadata, mod sources, simulated CurseForge imports, transactional pack updates, simulated GitHub HTTP, cross-launcher releases, grouped assets, the app update feed, executable replacement and desktop interaction. They use temporary fixtures under `out`, with no real Minecraft instance, personal account or public upload. The desktop tests also load the built executable’s WPF window without displaying it. An opt-in [offline rehearsal](docs/MANAGING.md#testing-a-profile-locally) exercises a real source profile in an isolated copy.
 
 Development builds leave self-updating off so a fork keeps its own changes. Use `-Official` to reproduce the release binary with the pinned update key. On the maintainer's configured Windows checkout, pushing a higher app version to main triggers the build, tests, signing and GitHub publication. See [publishing an app update](docs/MANAGING.md#publishing-an-app-update).
 
