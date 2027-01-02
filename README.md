@@ -2,7 +2,7 @@
 
 **Windows preview 0.3** · Publish a Minecraft Java pack from an existing profile, then install or update it in a friend’s preferred launcher.
 
-**[Download ModLink for Windows](https://github.com/ryan-reshadi/ModLink/releases/latest/download/ModLink-Setup.exe)** · [Portable ZIP](https://github.com/ryan-reshadi/ModLink/releases/download/v0.3.2/ModLink-portable.zip) · [Release notes and checksums](https://github.com/ryan-reshadi/ModLink/releases/latest)
+**[Download ModLink for Windows](https://github.com/ryan-reshadi/ModLink/releases/latest/download/ModLink-Setup.exe)** · [Portable ZIP](https://github.com/ryan-reshadi/ModLink/releases/download/v0.3.3/ModLink-portable.zip) · [Release notes and checksums](https://github.com/ryan-reshadi/ModLink/releases/latest)
 
 Players start with the [player guide](docs/PLAYER.md). The [pack management guide](docs/MANAGING.md) covers creator and player workflows in more detail. The [build plan](PLAN.md) covers release criteria. The [GitHub setup guide](docs/GITHUB.md) explains how one app registration can serve multiple publishers.
 
@@ -54,7 +54,7 @@ An entirely local install works when the required files are already present, bun
 - Only the selected profile is checked on request. There is no background service, startup task, pack catalogue or automatic download for other profiles.
 - The updater stages changes, verifies file sizes and SHA-256 hashes and records a recovery journal. Small shared files travel in compressed groups. Only changed files are written into the profile. The updater removes a file only if a previously accepted release managed it and its contents still match. **Recover interrupted update** handles a pending transaction with Minecraft closed.
 - ModLink excludes `options.txt`, saves, screenshots, logs, launcher metadata, `mods/.connector` and `config/craftedcore/cache`. An existing broken cache is left alone. Exclusions cannot detect every mod-specific personal preference, so review shared files carefully.
-- Local edits to managed files and different files at the same path block the update. Back up the affected files and resolve the conflict before checking again. Extra local mods stay in place and may still affect compatibility.
+- ModLink protects conflicting files by default. Choose **Overwrite conflicts…** to [review replacements](docs/PLAYER.md#keep-an-existing-profile-with-conflicts) for this install or update. ModLink backs up the originals under `%LOCALAPPDATA%\ModLink\backups` before replacing them. Extra local mods stay in place and may still affect compatibility.
 - **Unlink** removes the player link and its trusted publisher record. Installed game files stay in place. The publisher’s separate release history remains available.
 - Normal use stores preferences, profile records, a Windows-protected publisher signing key and any GitHub session in `%LOCALAPPDATA%\ModLink`. Keep this private. Losing access to the key prevents signing updates under the existing identity. Key migration is outside this preview.
 - A release signature lets you recognize the same publisher on subsequent updates. Mods and scripts can run code on your PC. Only accept releases from people you trust.

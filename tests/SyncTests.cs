@@ -67,7 +67,14 @@ namespace ModLink
                 File.WriteAllBytes(local, bytes[file.Sha256]);
             }
             SyncPlan Preview(Release r) => Sync.Preview(state, player, r);
+            SyncPlan Overwrite(Release r) => Sync.Preview(state, player, r, true);
             void Apply(Release r) => Sync.Apply(state, player, r, Preview(r), Fetch, null);
+            void RejectOverwrite(Release r, string why, int conflicts = 1)
+            {
+                var plan = Preview(r);
+                Check(plan.Conflicts == conflicts && !plan.CanOverwrite, why + " blocks the overwrite option");
+                Reject(() => Sync.Apply(state, player, r, Overwrite(r), Fetch, null), why);
+            }
             bool Clean() => !Directory.EnumerateDirectories(game, ".modlink-*").Any() &&
                 !Directory.EnumerateFiles(state, "*.pending", SearchOption.AllDirectories).Any();
 
@@ -92,8 +99,7 @@ namespace ModLink
             Reject(() => Preview(Version(1, Item("config/craftedcore/cache/example.json", "x"))), "protected cache");
             Reject(() => Preview(Version(1, Item("mods/t.jar", "a"), Item("mods/T.jar", "b"))), "case collisions");
             Reject(() => Preview(Version(1, Item("mods/t.jar", "a", "modrinth"))), "download missing approved link");
-            Check(Preview(Version(1, Item("mods/t.jar", "a"), Item("mods/new.jar", "a"))).Conflicts == 1,
-                "duplicate JAR content is blocked");
+            RejectOverwrite(Version(1, Item("mods/t.jar", "a"), Item("mods/new.jar", "a")), "duplicate JAR content");
             Reject(() => Sync.Apply(state, player, v1, Preview(v1), (f, p) => File.WriteAllText(p, "x"), null),
                 "bad download length", "size");
             Reject(() => Sync.Apply(state, player, v1, Preview(v1), (f, p) => File.WriteAllBytes(p, new byte[f.Size]), null),
@@ -140,8 +146,10 @@ namespace ModLink
             Check(Preview(v2).Conflicts == 1, "removed mod with local edits is a conflict");
             Check(Preview(v2).Review.Any(i => i.Kind == "Conflict" && i.Path == mod && i.Detail != null), "conflict review item");
             Reject(() => Sync.Apply(state, player, v2, reviewed, Fetch, null), "stale approval after local edit", "conflict");
-            Put(game, mod, "example");
             Put(game, script, "a player's script");
+            RejectOverwrite(v2, "a locally edited removal alongside a replaceable script", 2);
+            Check(Get(mod) == "local change" && Get(script) == "a player's script", "mixed conflicts preserve both files");
+            Put(game, mod, "example");
             Reject(() => Apply(v2), "overwriting a user's own script", "conflict");
             Put(game, script, "hello");
             Reject(() => Sync.Apply(state, player, v2, reviewed, Fetch, null), "unreviewed file adoption", "review");
@@ -203,7 +211,7 @@ namespace ModLink
             Put(game, "mods/renamed.jar", "example");
             var aliases = Version(1, Item(mod, "example", "manual"));
             Put(game, "mods/copy.jar", "example");
-            Check(Preview(aliases).Conflicts == 1, "multiple matching names prevent automatic adoption");
+            RejectOverwrite(aliases, "ambiguous matching mods");
             File.Delete(Path.Combine(game, "mods/copy.jar"));
             var adoption = Preview(aliases);
             Check(adoption.Downloads.Count == 0 && adoption.Changes == 1 && adoption.Lines.Single().Contains("renamed.jar") &&
@@ -221,6 +229,65 @@ namespace ModLink
             Check(metadataOnly.Changes == 1 && metadataOnly.Downloads.Count == 0, "new version with identical files");
             Apply(sameFilesNewVersion);
             Check(Preview(sameFilesNewVersion).Changes == 0, "new version recorded");
+
+            // First link of an older pack. Two files differ and one already matches.
+            Sync.Unlink(state, player);
+            var imported = Version(4, Item(script, "incoming"), Item(settings, "shared"), Item(mod, "newmod"));
+            var blocked = Preview(imported);
+            Check(blocked.CanOverwrite && blocked.Conflicts == 2 && blocked.Overwrites == 0,
+                "existing files are protected by default");
+            var approved = Overwrite(imported);
+            Check(approved.Conflicts == 0 && approved.Overwrites == 2 && approved.Downloads.Count == 2 &&
+                approved.Changes == 3 && approved.Review.Count(i => i.Kind == "Overwrite") == 2 &&
+                approved.Review.Single(i => i.Path == mod).Kind == "Adopt", "only different files need replacement");
+            Reject(() => Sync.Apply(state, player, imported, blocked, Fetch, null), "using the original blocked plan");
+            Check(Get(script) == "hello" && Get(settings) == "next" && !Sync.Linked(state, player),
+                "previewing replacements never writes them or grants permission to another plan");
+
+            // Same conflict paths, same lengths, different local bytes. Both checks must detect the change.
+            int beforeReview = fetches;
+            Put(game, script, "edits");
+            Reject(() => Sync.Apply(state, player, imported, approved, Fetch, null), "edit after overwrite review");
+            Check(fetches == beforeReview && Get(script) == "edits" && Clean(), "stale overwrite consent stops before downloads");
+            Put(game, script, "hello");
+            Reject(() => Sync.Apply(state, player, imported, approved, (file, dest) =>
+            {
+                Fetch(file, dest);
+                Put(game, settings, "mine");
+            }, null), "edit during overwrite staging");
+            Check(Get(script) == "hello" && Get(settings) == "mine" && Clean(), "staging leaves local changes intact");
+
+            approved = Overwrite(imported);
+            Reject(() => Sync.Apply(state, player, imported, approved, Fetch, _ =>
+            {
+                if (Get(script) == "incoming" && Get(settings) == "shared") throw new IOException("interrupt overwrite");
+            }), "failure after both overwrites", "interrupt overwrite");
+            Check(Get(script) == "hello" && Get(settings) == "mine" && !Sync.Linked(state, player) && Clean(),
+                "overwrite failure restores both originals and the unlinked state");
+
+            approved = Overwrite(imported);
+            Sync.Apply(state, player, imported, approved, Fetch, null);
+            var backup = approved.BackupDirectory;
+            Check(Directory.Exists(backup) && backup.StartsWith(Path.GetFullPath(state) + Path.DirectorySeparatorChar,
+                StringComparison.OrdinalIgnoreCase) && File.ReadAllText(Path.Combine(backup, script)) == "hello" &&
+                File.ReadAllText(Path.Combine(backup, settings)) == "mine" && !File.Exists(Path.Combine(backup, mod)),
+                "durable backup retains the original paths and skips adopted files");
+            Check(Get(script) == "incoming" && Get(settings) == "shared" && Sync.Linked(state, player) &&
+                Preview(imported).Changes == 0 && Preview(imported).Conflicts == 0 && Clean(),
+                "the existing profile links with the publisher's files");
+
+            Put(game, script, "edited again");
+            var update = Version(5, Item(script, "latest"), Item(settings, "updated"), Item(mod, "newmod"));
+            Check(Preview(update).CanOverwrite && Preview(update).Conflicts == 1, "tracked edit needs fresh consent");
+            Reject(() => Apply(update), "remembering overwrite permission on the next update");
+            var replaceEdit = Overwrite(update);
+            Check(replaceEdit.Overwrites == 1 && replaceEdit.Review.Single(i => i.Path == settings).Kind == "Update",
+                "ordinary updates remain distinct from approved local edits");
+            Sync.Apply(state, player, update, replaceEdit, Fetch, null);
+            Check(Get(script) == "latest" && Get(settings) == "updated" && Get("options.txt") == "bindings" &&
+                Get("mods/extra.jar") == "third party" && Preview(update).Changes == 0 &&
+                File.ReadAllText(Path.Combine(replaceEdit.BackupDirectory, script)) == "edited again" &&
+                File.ReadAllText(Path.Combine(backup, script)) == "hello", "subsequent overwrites keep earlier backups and personal files");
             Console.WriteLine("Sync checks passed: " + assertions);
         }
     }

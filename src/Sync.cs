@@ -9,12 +9,16 @@ namespace ModLink
     {
         public int Changes { get; internal set; }
         public int Conflicts { get; internal set; }
+        public bool CanOverwrite { get; internal set; }
+        public int Overwrites => Originals.Count;
+        public string BackupDirectory { get; internal set; }
         public List<ReviewItem> Review { get; } = new List<ReviewItem>();
         public List<string> Lines => Review.Select(i => i.Line).ToList();
         public List<PackFile> Downloads { get; } = new List<PackFile>();
         internal string Approval { get; set; }
         internal SyncRecord Next { get; } = new SyncRecord();
         internal List<SyncChange> Edits { get; } = new List<SyncChange>();
+        internal List<SyncChange> Originals { get; } = new List<SyncChange>();
     }
 
     // Player records live outside the instance. A downloaded pack can never specify
@@ -152,14 +156,17 @@ namespace ModLink
         }
 
         public static SyncPlan Preview(string stateRoot, Profile profile, Release release)
+            => Preview(stateRoot, profile, release, false);
+
+        public static SyncPlan Preview(string stateRoot, Profile profile, Release release, bool overwriteConflicts)
         {
             var target = new Target(stateRoot, profile);
             CheckProfile(target, profile);
             using var guard = target.Acquire();
-            return Inspect(target, profile, release);
+            return Inspect(target, profile, release, overwriteConflicts);
         }
 
-        static SyncPlan Inspect(Target target, Profile profile, Release release, bool duringCommit = false)
+        static SyncPlan Inspect(Target target, Profile profile, Release release, bool overwriteConflicts, bool duringCommit = false)
         {
             if (!duringCommit) Require(!File.Exists(target.Pending), "Recover the interrupted update before continuing.");
             var old = target.Load();
@@ -209,6 +216,7 @@ namespace ModLink
                 return hash;
             }
 
+            int replaceable = 0;
             var jarHashes = new HashSet<string>();
             foreach (var item in pack.Files.OrderBy(f => f.Path, IgnoreCase))
             {
@@ -232,12 +240,6 @@ namespace ModLink
                 managed.Add(path);
                 previous.TryGetValue(path, out var tracked);
                 plan.Next.Managed.Add(Copy(item, path));
-                if (before != null && tracked != null && !IgnoreCase.Equals(before, tracked.Sha256) &&
-                    !IgnoreCase.Equals(before, item.Sha256))
-                {
-                    Conflict(path, "local edit");
-                    continue;
-                }
                 if (IgnoreCase.Equals(before, item.Sha256))
                 {
                     Require(new FileInfo(target.Resolve(path)).Length == item.Size,
@@ -249,14 +251,20 @@ namespace ModLink
                     }
                     continue;
                 }
-                if (before != null && tracked == null)
+                // Only a different file at a path supplied by this release can be
+                // overwritten. Ambiguous matches and edited removals stay blocked.
+                bool overwrite = before != null && (tracked == null || !IgnoreCase.Equals(before, tracked.Sha256));
+                if (overwrite && !overwriteConflicts)
                 {
-                    Conflict(path, "a different local file exists");
+                    replaceable++;
+                    Conflict(path, tracked == null ? "a different local file exists" : "local edit");
                     continue;
                 }
                 plan.Downloads.Add(Copy(item, path));
-                plan.Edits.Add(new SyncChange { Path = path, Before = before, After = item.Sha256 });
-                string label = before != null ? "Update" : tracked != null ? "Repair" : "Add";
+                var edit = new SyncChange { Path = path, Before = before, After = item.Sha256 };
+                plan.Edits.Add(edit);
+                if (overwrite) plan.Originals.Add(edit);
+                string label = overwrite ? "Overwrite" : before != null ? "Update" : tracked != null ? "Repair" : "Add";
                 string manual = item.Source == "manual" ? "manual download" : "";
                 plan.Review.Add(new ReviewItem { Kind = label, Path = path, Detail = manual,
                     Line = label + "   " + path + (manual == "" ? "" : " · " + manual) });
@@ -275,6 +283,7 @@ namespace ModLink
                 plan.Edits.Add(new SyncChange { Path = entry.Path, Before = current });
                 plan.Review.Add(new ReviewItem { Kind = "Remove", Path = entry.Path, Detail = "", Line = "Remove   " + entry.Path });
             }
+            plan.CanOverwrite = replaceable > 0 && plan.Conflicts == replaceable;
             plan.Changes += plan.Edits.Count;
             if (plan.Changes == 0 && plan.Conflicts == 0 && old?.Digest != release.Digest)
             {
@@ -284,8 +293,11 @@ namespace ModLink
             }
             if (plan.Review.Count == 0)
                 plan.Review.Add(new ReviewItem { Kind = "Info", Path = "", Detail = "All managed files match this release.", Line = "All managed files match this release." });
+            // A new edit to an already conflicting file would leave its review
+            // label unchanged. Bind consent to the exact bytes the player reviewed.
             plan.Approval = Files.Key(string.Join("\n", target.Root, old?.Transaction,
                 Files.Digest(Json.Encode(release)), string.Join("\n", plan.Lines),
+                Files.Digest(Json.Encode(plan.Originals)),
                 Files.Digest(Json.Encode(plan.Next.Managed))));
             return plan;
         }
@@ -314,7 +326,8 @@ namespace ModLink
             CheckProfile(target, profile);
             using var guard = target.Acquire();
             CheckClosed(target);
-            var plan = Inspect(target, profile, release);
+            bool overwriteConflicts = approved != null && approved.Overwrites > 0;
+            var plan = Inspect(target, profile, release, overwriteConflicts);
             Confirm(plan, approved);
             if (plan.Changes == 0) return;
 
@@ -344,7 +357,14 @@ namespace ModLink
 
                 CheckProfile(target, profile);
                 CheckClosed(target);
-                Confirm(Inspect(target, profile, release, true), approved);
+                Confirm(Inspect(target, profile, release, overwriteConflicts, duringCommit: true), approved);
+                string backupDirectory = null;
+                if (plan.Overwrites > 0)
+                {
+                    log?.Invoke("Backing up local files…");
+                    backupDirectory = BackUpOriginals(stateRoot, target, plan.Originals, journal.Transaction);
+                    CheckClosed(target);
+                }
                 foreach (var edit in journal.Edits.Where(e => e.Before == null))
                 {
                     var parent = Path.GetDirectoryName(target.Resolve(edit.Path));
@@ -380,11 +400,37 @@ namespace ModLink
                 // transaction id tells recovery whether to undo or finish cleanup.
                 plan.Next.Transaction = journal.Transaction;
                 Json.Write(target.Record, plan.Next);
+                approved.BackupDirectory = backupDirectory;
             }
             finally
             {
                 CompleteOrUndo(target);
             }
+        }
+
+        // Rollback slots are temporary. Keep a separate verified copy outside the
+        // game directory so the player can retrieve the originals after success.
+        static string BackUpOriginals(string stateRoot, Target target, List<SyncChange> originals, string transaction)
+        {
+            string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
+            string folder = Path.Combine(Path.GetFullPath(stateRoot), "backups", stamp + "-" + transaction.Substring(0, 8));
+            string partial = folder + ".partial";
+            Policy.RejectLinks(partial);
+            Require(!Directory.Exists(partial) && !Directory.Exists(folder), "The backup folder already exists.");
+            foreach (var edit in originals)
+            {
+                var path = Policy.Destination(partial, edit.Path);
+                Directory.CreateDirectory(Path.GetDirectoryName(path));
+                using (var source = File.OpenRead(target.Resolve(edit.Path)))
+                using (var copy = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    source.CopyTo(copy);
+                    copy.Flush(true);
+                }
+                Require(Files.Hash(path) == edit.Before, "Backup verification failed for " + edit.Path + ". Review the changes again.");
+            }
+            Directory.Move(partial, folder);
+            return folder;
         }
 
         public static void Recover(string stateRoot, Profile profile)

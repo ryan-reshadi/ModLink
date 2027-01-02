@@ -52,13 +52,14 @@ namespace ModLink
             {"Update","M8,2 L14,9 H10.5 V14 H5.5 V9 H2 Z"},
             {"Remove","M2,7 H14 V9 H2 Z"},
             {"Conflict","M8,1 L15,14 H1 Z M7,5 H9 V10 H7 Z M7,11.5 H9 V13 H7 Z"},
+            {"Overwrite","M2,4 H10 V1 L15,5 L10,9 V6 H2 Z M14,10 H6 V7 L1,11 L6,15 V12 H14 Z"},
             {"Keep","M2,8.4 L3.8,6.6 L6.6,9.4 L12.2,3 L14,4.8 L6.6,13 Z"},
             {"Adopt","M2,8.4 L3.8,6.6 L6.6,9.4 L12.2,3 L14,4.8 L6.6,13 Z"},
             {"Info","M8,2 A6,6 0 1 1 7.99,2 Z"}
         };
         static readonly Dictionary<string,string> Accents = new Dictionary<string,string> {
             {"Add","#B9F68C"},{"Repair","#B9F68C"},{"Update","#8FD3FF"},{"Remove","#FFB4A8"},
-            {"Conflict","#FFCC8C"},{"Keep","#AEBFCE"},{"Adopt","#C5B3FF"},{"Info","#AEBFCE"}
+            {"Conflict","#FFCC8C"},{"Overwrite","#FFCC8C"},{"Keep","#AEBFCE"},{"Adopt","#C5B3FF"},{"Info","#AEBFCE"}
         };
         static readonly Dictionary<string,Geometry> CachedGlyphs = new Dictionary<string,Geometry>();
         static readonly Dictionary<string,Brush> CachedAccents = new Dictionary<string,Brush>();
@@ -92,7 +93,7 @@ namespace ModLink
             string subject=string.IsNullOrEmpty(path)?detail:path+(string.IsNullOrEmpty(detail)?"":"  ·  "+detail);
             return new ReviewRowView {
                 Icon=icon,Tone=tone,Label=kind,Subject=subject,Tooltip=subject,
-                LabelBrush=highContrast?Brushes.White:kind=="Conflict"?ConflictLabel:NormalLabel,
+                LabelBrush=highContrast?Brushes.White:kind=="Conflict"||kind=="Overwrite"?ConflictLabel:NormalLabel,
                 TextBrush=highContrast?Brushes.White:NormalText
             };
         }

@@ -9,7 +9,7 @@ ModLink updates one Minecraft Java profile that you choose. Your launcher keeps 
 
 If you already have a ModLink shortcut to a different copy, setup keeps it and names the new shortcut **ModLink (installed)**.
 
-For a portable copy, download the [portable ZIP](https://github.com/ryan-reshadi/ModLink/releases/download/v0.3.2/ModLink-portable.zip), choose **Extract All** and open `ModLink.exe` in a writable local folder. You can switch to setup later under the same Windows account. After checking your profile links in the installed app, you can delete the old portable copy.
+For a portable copy, download the [portable ZIP](https://github.com/ryan-reshadi/ModLink/releases/download/v0.3.3/ModLink-portable.zip), choose **Extract All** and open `ModLink.exe` in a writable local folder. You can switch to setup later under the same Windows account. After checking your profile links in the installed app, you can delete the old portable copy.
 
 To uninstall, find **ModLink** under **Windows Settings → Apps** and choose **Uninstall**. Your Minecraft profiles and ModLink data in `%LOCALAPPDATA%\ModLink` stay on the computer.
 
@@ -36,6 +36,15 @@ Use this path when your launcher profile exists with the right Minecraft version
 5. Read the trust confirmation. Tick **Minecraft is closed. I trust this publisher’s mods and scripts and approve the listed changes, including future management of adopted files.** Then choose **Install and link**. On later releases the button says **Apply update**. Tick **Open my launcher after the update** if you want ModLink to open it.
 
 ![Review changes and confirm trust](images/install.png)
+
+## Keep an existing profile with conflicts
+
+1. Close Minecraft and select **Check for updates**. **Conflict** rows appear first. **Adopt** means the file already matches.
+2. Choose **Overwrite conflicts…** to review all the local files that the pack would replace. Nothing changes yet. **Cancel overwrites** returns to the protected review. Use **Back** to leave your files as they are.
+3. Check the **Overwrite** rows and the publisher key. Supply any missing downloads. If you want every listed replacement, tick the approval box and choose **Install and link** or **Apply update**. Approval applies only to this review. If a file changes, check again.
+4. After installation, **Open backup folder** shows the original files in their original folder structure. Backups stay under `%LOCALAPPDATA%\ModLink\backups`. To restore an individual file, close Minecraft and copy it back to the matching path in your profile. ModLink will flag the difference on the next check.
+
+If the button is missing, check for duplicate mods, multiple local matches or a locally edited file the pack would remove. Resolve those separately before checking again. Extra mods with different filenames stay in the profile. Check for older versions of the same mod before launching.
 
 ## Your first profile for this pack
 
@@ -64,7 +73,7 @@ Select the profile in **Play / Update**, choose **Check for updates**, review th
 
 | What you see | What to do |
 | --- | --- |
-| Conflict lines | Back up the listed files, compare them with your launcher, resolve the difference outside ModLink, then check again. No changes were made. |
+| Conflict lines | [Review replacements](#keep-an-existing-profile-with-conflicts) or keep your local files and resolve differences manually. |
 | A managed file is missing | Choose **Check for updates**, review the repair line and choose **Apply update**. |
 | An update was interrupted | Close Minecraft, then choose **Recover interrupted update**. |
 | The publisher key changed | Stop and confirm the new identity with the creator. |

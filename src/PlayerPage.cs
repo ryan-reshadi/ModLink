@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -16,7 +17,7 @@ namespace ModLink
     {
         string pendingInvite;
         static readonly string InviteTitle="GitHub invite or local pack.json";
-        internal void Player(bool fresh=false)
+        internal void Player(bool fresh=false,string backupDirectory=null)
         {
             var p=fresh?null:current?.Profile;
             bool missing=p!=null && !Directory.Exists(p.Root);
@@ -30,6 +31,15 @@ namespace ModLink
                 return;
             }
             if(p==null)Add(Landscape());
+            if(backupDirectory!=null)
+            {
+                Add(Box(Text("Original files backed up",16,Mint,true),Text(backupDirectory,13),
+                    Row(Btn("Open backup folder",()=>{
+                        Policy.RejectLinks(backupDirectory);
+                        if(!Directory.Exists(backupDirectory))throw new DirectoryNotFoundException("This backup folder is missing.");
+                        Process.Start(new ProcessStartInfo(backupDirectory){UseShellExecute=true})?.Dispose();
+                    }))));
+            }
             var invite=Field(InviteTitle,fresh?"":pendingInvite??current?.Invite);
             invite.Margin=new Thickness(0);
             AutomationProperties.SetHelpText(invite,"Enter a public pack invite such as lantern-friends/lantern-lake, or browse to the pack.json file in a release folder.");
@@ -117,20 +127,27 @@ namespace ModLink
                 OfferCurseForge(m);
                 return;
             }
-            var plan=await Task.Run(()=>Sync.Preview(state,p,release),token);
+            var initial=await Task.Run(()=>Sync.Preview(state,p,release),token);
+            token.ThrowIfCancellationRequested();
             var supplied=new Dictionary<string,string>();
-            var manual=plan.Downloads.Where(f=>f.Source=="manual").ToList();
-            void ShowPlan()
+            void ShowPlan(SyncPlan plan)
             {
                 Begin("Player",m.Name,"Release "+m.Version+"  ·  "+m.Publisher+"   →   "+p.Name+" ("+p.Launcher+")");
                 if(!Blank(m.Notes))Add(Text(m.Notes,14,White));
                 var summary=plan.Conflicts>0?Format.Count(plan.Conflicts,"conflict")+" to resolve":
                     plan.Changes==0?"All files match":"Review "+Format.Count(plan.Changes,"change")+"  ·  "+Format.Bytes(AssetBlocks.TransferSize(m,plan.Downloads))+" to prepare";
+                bool replacing=plan.Overwrites>0;
+                var originals=Format.Count(plan.Overwrites,"local file");
                 Add(Text(summary,18,plan.Conflicts==0?Mint:Gold,true));
-                Add(ReviewList(plan.Review,155,"Changes for this profile"));
-                if(plan.Conflicts>0)
-                    Add(Text("Your local edits are protected. Review the listed files in your launcher, then check again. No changes have been made.",14,Gold));
-                var missing=manual.Where(f=>!supplied.ContainsKey(f.Sha256)).ToList();
+                if(plan.CanOverwrite)
+                    Add(Text("These files differ from the pack. Review them first. You can keep them or replace them with the publisher’s copies. Nothing has changed.",14));
+                else if(plan.Conflicts>0)
+                    Add(Text("Some conflicts need manual review. Check for duplicate mods or edited files the pack would remove, then check again. Nothing has changed.",14,Gold));
+                else if(replacing)
+                    Add(Text("ModLink will back up "+originals+" before replacing them with the publisher’s copies. This choice applies once.",14,Gold,true));
+                var rows=plan.Review.OrderBy(i=>i.Kind=="Conflict"?0:i.Kind=="Overwrite"?1:2);
+                Add(ReviewList(rows,155,"Changes for this profile"));
+                var missing=plan.Downloads.Where(f=>f.Source=="manual"&&!supplied.ContainsKey(f.Sha256)).ToList();
                 if(missing.Count>0 && plan.Conflicts==0)
                 {
                     var select=Lines(missing.Select(f=>f.Path),87,"Original files to supply");select.SelectedIndex=0;
@@ -147,15 +164,25 @@ namespace ModLink
                             var paths=picker.FileNames;
                             var matches=await Task.Run(()=>PlayerFiles.Match(paths,missing,ct),ct);
                             foreach(var pair in matches)supplied[pair.Key]=pair.Value;
-                            ShowPlan();Status(matches.Count==0?"No matching files found. Use the exact original from each author.":Format.Count(matches.Count,"matching file")+" selected.",matches.Count==0);
+                            ShowPlan(plan);Status(matches.Count==0?"No matching files found. Use the exact original from each author.":Format.Count(matches.Count,"matching file")+" selected.",matches.Count==0);
                         }))));
                 }
                 Add(Text("Publisher key  ·  "+release.Fingerprint,12));
                 var actions=Row(Btn("Back",()=>Player()));
+                if(plan.CanOverwrite)
+                    actions.Children.Insert(0,AsyncBtn("Overwrite conflicts…","Checking local files…",async ct=>{
+                        var checkedProfile=Recheck(p);
+                        var review=await Task.Run(()=>Sync.Preview(state,checkedProfile,release,overwriteConflicts:true),ct);
+                        ct.ThrowIfCancellationRequested();
+                        ShowPlan(review);
+                    },true));
+                if(replacing)actions.Children.Insert(0,Btn("Cancel overwrites",()=>ShowPlan(initial)));
                 if(plan.Conflicts==0 && plan.Changes==0) actions.Children.Insert(0,Btn("Open launcher",()=>Launch(p),true));
                 if(plan.Conflicts==0 && plan.Changes>0 && missing.Count==0)
                 {
-                    const string trustCopy="Minecraft is closed. I trust this publisher’s mods and scripts and approve the listed changes, including future management of adopted files.";
+                    var trustCopy=replacing?
+                        "Minecraft is closed. I trust this publisher and approve the listed changes, including permission to overwrite "+originals+" and manage adopted files.":
+                        "Minecraft is closed. I trust this publisher’s mods and scripts and approve the listed changes, including future management of adopted files.";
                     var trust=Add(new CheckBox{Content=new TextBlock{Text=trustCopy,TextWrapping=TextWrapping.Wrap}});
                     AutomationProperties.SetName(trust,trustCopy);
                     var openAfter=Add(new CheckBox{Content="Open my launcher after the update"});
@@ -169,15 +196,15 @@ namespace ModLink
                             else git.DownloadAsync(local?"":source,m.Version,file,dest,ct).GetAwaiter().GetResult();
                             ct.ThrowIfCancellationRequested();
                         },s=>Status(s)),ct);
-                        current.Invite=source;pendingInvite=null;Save();Player();
-                        Status("Installed "+m.Name+" · release "+m.Version+". Personal settings were preserved.");
+                        current.Invite=source;pendingInvite=null;Save();Player(backupDirectory:plan.BackupDirectory);
+                        Status("Installed "+m.Name+" · release "+m.Version+(replacing?". Backed up "+originals+".":". Personal settings were preserved."));
                         if(openAfter.IsChecked==true)Launch(p);
                     },true);
                     actions.Children.Insert(0,apply);
                 }
                 Pin(actions);
             }
-            ShowPlan();
+            ShowPlan(initial);
         }
 
         // Static, original pixel landscape. The player screen has no external artwork or trackers.

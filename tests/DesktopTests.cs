@@ -157,7 +157,7 @@ namespace ModLink
             d.Get<TextBlock>("AppNotice").Visibility=Visibility.Collapsed;
 
             // Review row shapes, labels and high contrast are tested without color.
-            foreach(var kind in new[]{"Add","Update","Remove","Conflict","Keep","Adopt","Repair","Info"})
+            foreach(var kind in new[]{"Add","Update","Remove","Conflict","Overwrite","Keep","Adopt","Repair","Info"})
             {
                 var item=new ReviewItem{Kind=kind,Path="config/example.toml",Detail="local edit"};
                 var row=ReviewLook.Present(item);
@@ -349,6 +349,50 @@ namespace ModLink
             Check(Descend(panel).OfType<TextBox>().Single().Text==path,"invite carried over");
             Click("Check for updates");Wait();Render("current");CheckAccessible("current");CheckPinned("current");
             Check(Descend(panel).OfType<TextBlock>().Any(t=>t.Text=="All files match"),"no-op review");
+
+            // Model a pre-ModLink import with an exact config ahead of two older mods.
+            var imported=Profiles.Inspect(subscriber);
+            Sync.Unlink(state,imported);
+            var oldMod=Path.Combine(subscriber,"mods","lantern.jar");
+            File.WriteAllText(oldMod,"old lantern");
+            File.WriteAllText(Path.Combine(subscriber,longMod),"old compatibility patch");
+            bool HasButton(string name)=>Descend(screen).OfType<Button>().Any(b=>b.Content?.ToString()==name);
+            void CheckReviewOrder(string kind)
+            {
+                var rows=Descend(panel).OfType<ListBox>().Single(l=>AutomationProperties.GetName(l)=="Changes for this profile")
+                    .Items.Cast<ReviewRowView>().Select(r=>r.Label);
+                Check(rows.SequenceEqual(new[]{kind,kind,"Adopt"}),kind+" rows appear before existing matches");
+            }
+            d.Player();Click("Check for updates");Wait();Render("conflicts");CheckReviewOrder("Conflict");
+            Check(!HasButton("Install and link") && !HasButton("Apply update"),"no install before resolving conflicts");
+            Render("conflicts-narrow",860,610);CheckAccessible("conflicts");CheckPinned("conflicts");
+            Click("Overwrite conflicts…");Wait();Render("overwrite");CheckReviewOrder("Overwrite");
+            Render("overwrite-narrow",860,610);CheckAccessible("overwrite");CheckPinned("overwrite");
+            var approval=Descend(panel).OfType<CheckBox>().First();
+            Check(approval.IsChecked==false && AccessibleName(approval).IndexOf("overwrite",StringComparison.OrdinalIgnoreCase)>=0,
+                "trust explicitly names overwrites and starts unchecked");
+            approval.IsChecked=true;
+            Click("Cancel overwrites");Wait();Layout(860,610);CheckReviewOrder("Conflict");
+            Check(!HasButton("Install and link") && !Sync.Linked(state,imported) && File.ReadAllText(oldMod)=="old lantern",
+                "cancel returns to protected review without installing");
+            Click("Overwrite conflicts…");Wait();Layout(860,610);
+            approval=Descend(panel).OfType<CheckBox>().First();
+            Check(approval.IsChecked==false,"cancel discards previous consent");
+            Click("Install and link");Wait();
+            Check(!Sync.Linked(state,imported) && File.ReadAllText(oldMod)=="old lantern","no overwrite without trust");
+            approval.IsChecked=true;
+            Click("Install and link");Wait();Render("overwrite-installed");
+            Check(Sync.Linked(state,imported) && File.ReadAllText(oldMod)=="synthetic" &&
+                File.ReadAllText(Path.Combine(subscriber,longMod))=="synthetic long mod","overwrite installs into existing profile");
+            Check(HasButton("Open backup folder") &&
+                File.ReadAllText(Directory.GetFiles(Path.Combine(state,"backups"),"lantern.jar",SearchOption.AllDirectories).Single())=="old lantern",
+                "desktop offers the saved original after overwrite");
+            File.WriteAllText(oldMod,"new local edit");
+            Click("Check for updates");Wait();Layout(860,610);
+            Check(!HasButton("Apply update") && HasButton("Overwrite conflicts…"),"overwrite permission ends after install");
+            Click("Overwrite conflicts…");Wait();Layout(860,610);
+            Check(HasButton("Apply update") && Descend(panel).OfType<CheckBox>().First().IsChecked==false,
+                "linked overwrite requires fresh update approval");
 
             // A long list shows the inner scrollbar; headers must line up with the narrowed rows.
             string many=Directory.CreateDirectory(Path.Combine(root,"many")).FullName;

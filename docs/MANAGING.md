@@ -67,7 +67,7 @@ The rules identify whole blocks of script lines by their contents, so editing ot
 
 | Symptom | Next action |
 | --- | --- |
-| File conflict | Back up the affected file. Compare it with the expected version. Resolve it in the launcher or move the conflicting file outside the instance, then check again. |
+| File conflict | Select **Overwrite conflicts…** to [review replacements and back up the originals](PLAYER.md#keep-an-existing-profile-with-conflicts). Duplicate mods and edited files marked for removal need manual review. |
 | Missing managed file | Check the same release again to repair that file. |
 | Interrupted update | Close the game and choose **Recover interrupted update**. Keep temporary files until recovery completes. |
 | Publisher key changed | Pause and confirm the identity with the creator. Check whether they switched Windows accounts or lost their key. |
